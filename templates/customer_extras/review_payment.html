@@ -1,0 +1,21 @@
+{% extends 'customer/base.html' %}
+{% from 'customer_extras/_shared.html' import currency, csrf %}
+{% block title %}Confirm simulated payment{% endblock %}
+{% block content %}
+    <a class="back-link" href="{{ url_for('customer_extras.payment', booking_id=booking.booking_id) }}">← Payments</a>
+    <h1>Confirm simulated payment</h1>
+    <div class="portal-panel form-panel">
+        <p>{{ booking.trip_name }} · Booking #{{ booking.booking_id }}</p>
+        <dl class="row">
+            <dt class="col-sm-7">Method</dt><dd class="col-sm-5">{{ method }}</dd>
+            <dt class="col-sm-7">This payment</dt><dd class="col-sm-5 fw-bold">{{ currency(amount) }}</dd>
+            <dt class="col-sm-7">Balance after payment</dt><dd class="col-sm-5">{{ currency(account.remaining - amount) }}</dd>
+        </dl>
+        <form method="post" action="{{ url_for('customer_extras.payment', booking_id=booking.booking_id) }}">
+            {{ csrf() }}
+            <input type="hidden" name="quote" value="{{ token }}">
+            <button type="submit" class="btn btn-primary">Confirm payment</button>
+            <a class="btn btn-outline-secondary" href="{{ url_for('customer_extras.payment', booking_id=booking.booking_id) }}">Go back</a>
+        </form>
+    </div>
+{% endblock %}

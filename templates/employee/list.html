@@ -1,0 +1,74 @@
+{% extends 'employee/base.html' %}
+{% from 'employee/_components.html' import record_table %}
+{% block title %}{{ resource.label }}{% endblock %}
+{% block content %}
+    <div class="operations-heading">
+        <h1>{{ resource.label }}</h1>
+        {% if resource.create %}<a class="btn btn-primary" href="{{ url_for('employee.edit', slug=slug) }}">Add {{ resource.singular }}</a>{% endif %}
+    </div>
+    {% if resource.note %}<p class="text-secondary">{{ resource.note }}</p>{% endif %}
+    <form class="operations-panel filter-panel" method="get">
+        <div class="row g-3 align-items-end">
+            <div class="col-sm-6 col-xl-3">
+                <label class="form-label" for="search">Search</label>
+                <input class="form-control" id="search" name="q" type="search" maxlength="120" value="{{ values.q }}" placeholder="Search {{ resource.label|lower }}">
+            </div>
+            {% for filter in resource.filters %}
+                <div class="col-sm-6 col-xl-3">
+                    <label class="form-label" for="{{ filter.key }}">{{ filter.label }}</label>
+                    <select class="form-select" name="{{ filter.key }}" id="{{ filter.key }}">
+                        <option value="">Any</option>
+                        {% for choice in filter_options[filter.key] %}
+                            <option value="{{ choice.value }}" {% if values[filter.key] == choice.value|string %}selected{% endif %}>{{ choice.label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            {% endfor %}
+            {% if resource.date_field %}
+                <div class="col-6 col-xl-2">
+                    <label class="form-label" for="from">From</label>
+                    <input class="form-control" id="from" name="from" type="date" value="{{ values['from'] }}">
+                </div>
+                <div class="col-6 col-xl-2">
+                    <label class="form-label" for="to">Through</label>
+                    <input class="form-control" id="to" name="to" type="date" value="{{ values.to }}">
+                </div>
+            {% endif %}
+            <div class="col-6 col-xl-2">
+                <label class="form-label" for="sort">Sort by</label>
+                <select class="form-select" name="sort" id="sort">
+                    {% for column in resource.columns %}
+                        <option value="{{ column.key }}" {% if values.sort == column.key %}selected{% endif %}>{{ column.label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-6 col-xl-2">
+                <label class="form-label" for="direction">Order</label>
+                <select class="form-select" name="direction" id="direction">
+                    <option value="asc" {% if values.direction == 'asc' %}selected{% endif %}>Ascending</option>
+                    <option value="desc" {% if values.direction == 'desc' %}selected{% endif %}>Descending</option>
+                </select>
+            </div>
+            <div class="col-auto d-flex align-items-center gap-2">
+                <button type="submit" class="btn btn-primary">Apply</button>
+                <a class="btn btn-link" href="{{ url_for('employee.records', slug=slug) }}">Reset</a>
+            </div>
+        </div>
+    </form>
+    {% if errors %}
+        <div class="alert alert-danger mt-3" role="alert">{% for error in errors %}<div>{{ error }}</div>{% endfor %}</div>
+    {% endif %}
+    <section class="operations-panel mt-3">
+        <div class="panel-heading">
+            <p class="mb-0 mb-sm-1">{{ count }} {{ 'record' if count == 1 else 'records' }}</p>
+            {% if pages > 1 %}
+                <nav class="d-flex gap-2 align-items-center" aria-label="Results pages">
+                    {% if page > 1 %}<a class="btn btn-sm btn-outline-secondary" rel="prev" href="{{ url_for('employee.records', slug=slug, page=page-1, **values) }}">Previous</a>{% endif %}
+                    <span class="text-secondary">Page {{ page }} of {{ pages }}</span>
+                    {% if page < pages %}<a class="btn btn-sm btn-outline-secondary" rel="next" href="{{ url_for('employee.records', slug=slug, page=page+1, **values) }}">Next</a>{% endif %}
+                </nav>
+            {% endif %}
+        </div>
+        {{ record_table(items, resource.columns, resource.label, slug, resource.key) }}
+    </section>
+{% endblock %}

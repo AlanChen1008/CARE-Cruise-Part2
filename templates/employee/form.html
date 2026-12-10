@@ -1,0 +1,44 @@
+{% extends 'employee/base.html' %}
+{% from 'employee/_components.html' import csrf %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+    <a class="back-link" href="{{ back }}">← Back</a>
+    <div class="operations-heading"><h1>{{ title }}</h1></div>
+    {% if note %}<p class="text-secondary">{{ note }}</p>{% endif %}
+    <form class="operations-panel operations-form" method="post">
+        {{ csrf() }}
+        {% if message %}<div class="alert alert-danger" role="alert">{{ message }}</div>{% endif %}
+        {% for field in fields %}
+            {% set value = values.get(field.key) %}
+            {% set invalid = errors.get(field.key) %}
+            <div class="mb-3">
+                <label class="form-label" for="{{ field.key }}">{{ field.label }}{% if not field.required %} <span class="text-secondary fw-normal">(optional)</span>{% endif %}</label>
+                {% if field.kind == 'select' %}
+                    <select class="form-select{% if invalid %} is-invalid{% endif %}" id="{{ field.key }}" name="{{ field.key }}"
+                            {% if field.required %}required{% endif %} {% if invalid %}aria-invalid="true" aria-describedby="{{ field.key }}-error"{% endif %}>
+                        <option value="">{{ 'Select an option' if choices[field.key] else 'No options available' }}</option>
+                        {% for item in choices[field.key] %}
+                            <option value="{{ item.value }}" {% if value|string == item.value|string %}selected{% endif %}>{{ item.label }}</option>
+                        {% endfor %}
+                    </select>
+                {% else %}
+                    {% set input_type = {'int': 'number', 'money': 'number', 'datetime': 'datetime-local', 'phone': 'tel'}.get(field.kind, field.kind) %}
+                    {% if field.kind == 'datetime' and value is not none and value is not string %}{% set value = value.isoformat(timespec='seconds') %}{% endif %}
+                    <input class="form-control{% if invalid %} is-invalid{% endif %}" type="{{ input_type }}"
+                           name="{{ field.key }}" id="{{ field.key }}" value="{{ value if value is not none else '' }}"
+                           {% if field.kind == 'int' %}min="{{ field.minimum }}" max="{{ field.maximum }}" step="1"
+                           {% elif field.kind == 'money' %}min="0.01" max="99999999.99" step="0.01"
+                           {% elif field.kind == 'datetime' %}step="1"
+                           {% elif field.kind in ('text', 'email', 'phone') %}maxlength="{{ field.limit }}"{% endif %}
+                           {% if field.required %}required{% endif %}
+                           {% if invalid %}aria-invalid="true" aria-describedby="{{ field.key }}-error"{% endif %}>
+                {% endif %}
+                {% if invalid %}<p class="invalid-feedback" id="{{ field.key }}-error">{{ invalid }}</p>{% endif %}
+            </div>
+        {% endfor %}
+        <div class="d-flex gap-2">
+            <button class="btn btn-primary" type="submit">Save changes</button>
+            <a class="btn btn-outline-secondary" href="{{ back }}">Cancel</a>
+        </div>
+    </form>
+{% endblock %}

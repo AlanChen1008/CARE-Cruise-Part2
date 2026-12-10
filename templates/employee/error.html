@@ -1,0 +1,9 @@
+{% extends 'employee/base.html' %}
+{% block title %}Request unavailable{% endblock %}
+{% block content %}
+    <div class="operations-heading"><h1>Request unavailable</h1></div>
+    <div class="operations-panel">
+        <p>{{ message }}</p>
+        <a class="btn btn-outline-primary" href="{{ url_for('employee.dashboard') }}">Return to overview</a>
+    </div>
+{% endblock %}

@@ -1,0 +1,62 @@
+{% extends 'employee/base.html' %}
+{% from 'employee/_components.html' import display, linked_value, record_table %}
+{% block title %}{{ resource.singular|capitalize }} #{{ record[resource.key] }}{% endblock %}
+{% block content %}
+    <a class="back-link" href="{{ url_for('employee.records', slug=slug) }}">← {{ resource.label }}</a>
+    <div class="operations-heading">
+        <h1>{% if slug in ('bookings', 'payments', 'purchases', 'travel-groups') %}{{ resource.singular|capitalize }} #{% endif %}{{ record[resource.columns[0].key] }}</h1>
+        <div class="d-flex flex-wrap gap-2">
+            {% if resource.fields %}
+                <a class="btn btn-primary" href="{{ url_for('employee.edit', slug=slug, record_id=record[resource.key]) }}">Edit {{ resource.singular }}</a>
+            {% endif %}
+            {% if resource.delete %}
+                <a class="btn btn-outline-danger" href="{{ url_for('employee.delete', slug=slug, record_id=record[resource.key]) }}">Delete</a>
+            {% endif %}
+            {% if slug == 'bookings' and not block %}
+                <a class="btn btn-outline-danger" href="{{ url_for('employee.cancel_booking', record_id=record.booking_id) }}">Review cancellation</a>
+            {% endif %}
+        </div>
+    </div>
+    <section class="operations-panel details-panel" aria-label="Record information">
+        <dl class="record-grid">
+            {% if resource.columns[0].key != resource.key %}
+                <div><dt>Record ID</dt><dd>#{{ record[resource.key] }}</dd></div>
+            {% endif %}
+            {% for column in resource.columns[1:] + resource.detail %}
+                <div><dt>{{ column.label }}</dt><dd>{{ linked_value(record, column) }}</dd></div>
+            {% endfor %}
+        </dl>
+        {% if block %}<p class="context-note">{{ block }}</p>{% endif %}
+        {% if resource.note %}<p class="context-note">{{ resource.note }}</p>{% endif %}
+        {% if slug == 'purchases' and record.trip_id != record.group_trip_id %}
+            <p class="context-note">This legacy purchase references a different sailing and is excluded from the travel group balance.</p>
+        {% endif %}
+    </section>
+    {% if account %}
+        <section class="operations-panel details-panel mt-3" aria-labelledby="balance-heading">
+            <h2 class="h5" id="balance-heading">Travel group balance</h2>
+            <dl class="record-grid">
+                <div><dt>Stateroom charges</dt><dd>{{ display(account.room_total, 'money') }}</dd></div>
+                <div><dt>Package charges</dt><dd>{{ display(account.package_total, 'money') }}</dd></div>
+                <div><dt>Total due</dt><dd>{{ display(account.total, 'money') }}</dd></div>
+                <div><dt>Payments recorded</dt><dd>{{ display(account.paid, 'money') }}</dd></div>
+                <div><dt>Remaining balance</dt><dd>{{ display(account.remaining, 'money') }}</dd></div>
+                {% if account.credit %}<div><dt>Credit on record</dt><dd>{{ display(account.credit, 'money') }}</dd></div>{% endif %}
+            </dl>
+            {% if account.reason %}<p class="context-note">{{ account.reason }}</p>{% endif %}
+        </section>
+    {% endif %}
+    {% for section in sections %}
+        <section class="operations-panel mt-3" {% if section.collection %}id="{{ section.collection }}"{% endif %}>
+            <div class="panel-heading">
+                <h2 class="h5 mb-0">{{ section.title }}</h2>
+                {% if section.collection and slug == 'trips' %}
+                    <a class="btn btn-sm btn-outline-primary" href="{{ url_for('employee.edit_child', trip_id=record.trip_id, collection=section.collection) }}">
+                        {{ 'Add stop' if section.collection == 'stops' else 'Add rate' }}
+                    </a>
+                {% endif %}
+            </div>
+            {{ record_table(section["items"], section.columns, section.title, section.slug|default(''), section.key, section.collection|default('')) }}
+        </section>
+    {% endfor %}
+{% endblock %}

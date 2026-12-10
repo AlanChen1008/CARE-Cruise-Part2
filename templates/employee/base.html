@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Employee portal{% endblock %} | CARE Cruise</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='customer/vendor/bootstrap/bootstrap.min.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='employee/portal.css') }}">
+    {% block head %}{% endblock %}
+</head>
+<body>
+    <a class="visually-hidden-focusable skip-link" href="#main">Skip to content</a>
+    <div class="operations-shell">
+        <aside class="operations-sidebar">
+            <a class="operations-brand" href="{{ url_for('employee.dashboard') }}"><span>CARE</span> Cruise</a>
+            <nav class="operations-nav" aria-label="Employee portal">
+                <a href="{{ url_for('employee.dashboard') }}" {% if request.endpoint == 'employee.dashboard' %}aria-current="page"{% endif %}>Overview</a>
+                {% for title, modules in employee_navigation %}
+                    <p>{{ title }}</p>
+                    {% for module in modules %}
+                        <a href="{{ url_for('employee.records', slug=module) }}"
+                           {% if slug is defined and slug == module %}aria-current="{{ 'page' if request.endpoint == 'employee.records' else 'location' }}"{% endif %}>
+                            {{ employee_resources[module].label }}
+                        </a>
+                    {% endfor %}
+                {% endfor %}
+            </nav>
+        </aside>
+        <div class="operations-workspace">
+            <header class="operations-topbar">
+                <div class="operations-context"><span class="operations-mark" aria-hidden="true"></span> Employee portal</div>
+                <div class="operations-user">
+                    <span>{{ session.get('username', 'Employee') }}</span>
+                    <form method="post" action="{{ url_for('auth.logout') }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button class="btn btn-sm btn-outline-secondary" type="submit">Sign out</button>
+                    </form>
+                </div>
+            </header>
+            <main id="main" class="operations-main">
+                {% for category, message in get_flashed_messages(with_categories=true) %}
+                    <div class="alert alert-{{ category }}" role="status">{{ message }}</div>
+                {% endfor %}
+                {% block content %}{% endblock %}
+            </main>
+        </div>
+    </div>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

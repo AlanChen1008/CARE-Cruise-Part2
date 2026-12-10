@@ -28,7 +28,10 @@
         <section class="col-lg-4">
             <div class="portal-panel">
                 <h2 class="h5">Packages and payments</h2>
-                <p class="mb-0">Package purchases and simulated payments are pending integration.</p>
+                <div class="d-grid gap-2">
+                    <a class="btn btn-outline-primary" href="{{ url_for('customer_extras.packages', booking_id=booking.booking_id) }}">Cruise packages</a>
+                    <a class="btn btn-outline-primary" href="{{ url_for('customer_extras.payment', booking_id=booking.booking_id) }}">Payments and balance</a>
+                </div>
             </div>
         </section>
     </div>

@@ -1,0 +1,107 @@
+{% extends 'employee/base.html' %}
+{% from 'employee/_components.html' import display %}
+{% block title %}Operations overview{% endblock %}
+{% macro chart(key, title, description, kind='number') %}
+    <section class="operations-panel chart-panel">
+        <h2 class="h5">{{ title }}</h2>
+        <p class="text-secondary small">{{ description }}</p>
+        {% if charts[key] %}
+            <div class="chart-wrap">
+                <canvas id="chart-{{ key }}" role="img" aria-label="{{ title }}. Data table follows."></canvas>
+            </div>
+            <script id="data-{{ key }}" type="application/json">{{ charts[key]|tojson }}</script>
+            <details class="chart-data">
+                <summary>View data</summary>
+                <table class="table table-sm mt-2 mb-0">
+                    <caption class="visually-hidden">{{ title }}</caption>
+                    <thead><tr><th scope="col">{{ 'Month' if key == 'revenue' else 'Category' }}</th><th scope="col" class="text-end">{{ 'Payments (USD)' if kind == 'money' else 'Count' }}</th></tr></thead>
+                    <tbody>
+                        {% for row in charts[key] %}<tr><th scope="row">{{ row.label }}</th><td class="text-end">{{ display(row.value, kind) }}</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+            </details>
+        {% else %}
+            <p class="operations-empty px-0">No data recorded.</p>
+        {% endif %}
+    </section>
+{% endmacro %}
+{% block content %}
+    <div class="overview-heading">
+        <div>
+            <h1>Operations overview</h1>
+            <p>Fleet activity, reservations and payments.</p>
+        </div>
+        <a class="btn btn-light" href="{{ url_for('employee.records', slug='trips') }}">Manage cruises</a>
+    </div>
+
+    <dl class="metrics">
+        {% for key, label, kind, slug in [
+            ('revenue', 'Recorded payments', 'money', 'payments'),
+            ('bookings', 'Reservations', 'number', 'bookings'),
+            ('passengers', 'Passengers', 'number', 'passengers'),
+            ('purchases', 'Package purchases', 'number', 'purchases'),
+            ('ships', 'Ships', 'number', 'ships'),
+            ('trips', 'Cruises', 'number', 'trips')
+        ] %}
+            <div class="metric metric-{{ key }}">
+                <dt><a href="{{ url_for('employee.records', slug=slug) }}">{{ label }}</a></dt>
+                <dd>{{ display(totals[key], kind) }}</dd>
+            </div>
+        {% endfor %}
+    </dl>
+
+    <div class="chart-grid">
+        {{ chart('revenue', 'Monthly payments', 'USD received in the 12 most recent months with recorded payments.', 'money') }}
+        {{ chart('packages', 'Most purchased packages', 'Recorded purchases per package, ranked by count.') }}
+        {{ chart('methods', 'Payment methods', 'Share of recorded transactions by method.') }}
+    </div>
+
+    <div class="activity-grid">
+        <section class="operations-panel">
+            <div class="panel-heading">
+                <h2 class="h5 mb-0">Upcoming cruises</h2>
+                <span class="count-label">{{ totals.upcoming }} scheduled</span>
+            </div>
+            {% if upcoming %}
+                <ul class="activity-list">
+                    {% for trip in upcoming %}
+                        <li>
+                            <div><a href="{{ url_for('employee.detail', slug='trips', record_id=trip.trip_id) }}">{{ trip.trip_name }}</a><small>{{ trip.ship_name }} · {{ trip.port_name }}</small></div>
+                            <span class="text-nowrap">{{ trip.start_datetime.strftime('%b %d, %Y') }}</span>
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% else %}<p class="operations-empty">No upcoming cruises.</p>{% endif %}
+        </section>
+        <section class="operations-panel">
+            <div class="panel-heading"><h2 class="h5 mb-0">Recent bookings</h2><a href="{{ url_for('employee.records', slug='bookings') }}">View all</a></div>
+            {% if bookings %}
+                <ul class="activity-list">
+                    {% for entry in bookings %}
+                        <li>
+                            <div><a href="{{ url_for('employee.detail', slug='bookings', record_id=entry.booking_id) }}">Booking #{{ entry.booking_id }}</a><small>{{ entry.trip_name }} · Room {{ entry.room_number }}</small></div>
+                            <span class="text-nowrap">{{ display(entry.booking_date, 'date') }}</span>
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% else %}<p class="operations-empty">No reservations recorded.</p>{% endif %}
+        </section>
+        <section class="operations-panel">
+            <div class="panel-heading"><h2 class="h5 mb-0">Recent payments</h2><a href="{{ url_for('employee.records', slug='payments') }}">View all</a></div>
+            {% if payments %}
+                <ul class="activity-list">
+                    {% for entry in payments %}
+                        <li>
+                            <div><a href="{{ url_for('employee.detail', slug='payments', record_id=entry.payment_id) }}">Payment #{{ entry.payment_id }}</a><small>{{ entry.payment_method }} · {{ display(entry.payment_date, 'date') }}</small></div>
+                            <span class="text-nowrap">{{ display(entry.payment_amount, 'money') }}</span>
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% else %}<p class="operations-empty">No payments recorded.</p>{% endif %}
+        </section>
+    </div>
+{% endblock %}
+{% block scripts %}
+    <script defer src="{{ url_for('static', filename='employee/vendor/chartjs/chart.umd.min.js') }}"></script>
+    <script defer src="{{ url_for('static', filename='employee/dashboard.js') }}"></script>
+{% endblock %}

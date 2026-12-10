@@ -1,0 +1,59 @@
+{% macro display(value, kind='text') -%}
+    {%- if value is none or value == '' -%}
+        <span class="text-secondary" aria-label="Unavailable">—</span>
+    {%- elif kind == 'money' -%}
+        <span class="text-nowrap">${{ '{:,.2f}'.format(value) }}</span>
+    {%- elif kind == 'number' -%}
+        {{ '{:,}'.format(value) }}
+    {%- elif kind == 'datetime' -%}
+        <span class="text-nowrap">{{ value.strftime('%b %d, %Y') }}</span> <span class="text-nowrap">{{ value.strftime('%H:%M') }}</span>
+    {%- elif kind == 'date' -%}
+        <span class="text-nowrap">{{ value.strftime('%b %d, %Y') }}</span>
+    {%- elif kind == 'billing' -%}
+        {{ 'Per night' if value == 'PER_NIGHT' else 'Per trip' if value == 'PER_TRIP' else value }}
+    {%- else -%}
+        {{ value }}
+    {%- endif -%}
+{%- endmacro %}
+
+{% macro linked_value(item, column) -%}
+    {%- if column.link and item[column.link_key or column.key] is not none -%}
+        <a href="{{ url_for('employee.detail', slug=column.link, record_id=item[column.link_key or column.key]) }}">{{ display(item[column.key], column.kind) }}</a>
+    {%- else -%}
+        {{ display(item[column.key], column.kind) }}
+    {%- endif -%}
+{%- endmacro %}
+
+{% macro record_table(items, columns, heading, slug='', key='', collection='') %}
+    {% if items %}
+        <div class="table-responsive" tabindex="0" role="region" aria-label="{{ heading }}">
+            <table class="table operations-table align-middle mb-0">
+                <thead><tr>
+                    {% for column in columns %}<th scope="col">{{ column.label }}</th>{% endfor %}
+                    {% if slug or collection %}<th scope="col" class="text-end">Actions</th>{% endif %}
+                </tr></thead>
+                <tbody>
+                    {% for item in items %}
+                        <tr>
+                            {% for column in columns %}<td>{{ linked_value(item, column) }}</td>{% endfor %}
+                            {% if slug %}
+                                <td class="text-end"><a class="record-action" href="{{ url_for('employee.detail', slug=slug, record_id=item[key]) }}">Details<span class="visually-hidden"> for record {{ item[key] }}</span></a></td>
+                            {% elif collection %}
+                                <td class="text-end text-nowrap">
+                                    <a class="record-action" href="{{ url_for('employee.edit_child', trip_id=item.trip_id, collection=collection, child_id=item[key]) }}">Edit<span class="visually-hidden"> record {{ item[key] }}</span></a>
+                                    <a class="record-action ms-2 text-danger" href="{{ url_for('employee.delete_child', trip_id=item.trip_id, collection=collection, child_id=item[key]) }}">Delete<span class="visually-hidden"> record {{ item[key] }}</span></a>
+                                </td>
+                            {% endif %}
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p class="operations-empty">No records to display.</p>
+    {% endif %}
+{% endmacro %}
+
+{% macro csrf() %}
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+{% endmacro %}

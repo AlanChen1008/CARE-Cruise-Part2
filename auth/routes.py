@@ -10,7 +10,6 @@ from werkzeug.security import (
 )
 from mysql.connector import IntegrityError
 from db import get_db_connection
-from auth.security import role_required
 import re
 
 auth_bp = Blueprint("auth", __name__)
@@ -144,7 +143,7 @@ def login():
 
         if user["role"] == "EMPLOYEE":
             return redirect(
-                url_for("auth.employee_dashboard")
+                url_for("employee.dashboard")
             )
 
         return redirect(
@@ -160,10 +159,3 @@ def logout():
     session.clear()
 
     return redirect(url_for("auth.login"))
-
-
-@auth_bp.route("/employee/dashboard")
-@role_required("EMPLOYEE")
-def employee_dashboard():
-
-    return render_template("auth/dashboard.html")

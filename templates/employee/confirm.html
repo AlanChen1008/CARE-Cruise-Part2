@@ -1,0 +1,17 @@
+{% extends 'employee/base.html' %}
+{% from 'employee/_components.html' import csrf %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+    <a class="back-link" href="{{ back }}">← Back to details</a>
+    <div class="operations-heading"><h1>{{ title }}</h1></div>
+    <form class="operations-panel operations-form" method="post">
+        {{ csrf() }}
+        {% if message %}<div class="alert alert-danger" role="alert">{{ message }}</div>{% endif %}
+        <p class="fw-semibold">{{ summary }}</p>
+        {% if instruction %}<p class="text-secondary">{{ instruction }}</p>{% endif %}
+        <div class="d-flex flex-wrap gap-2">
+            <button class="btn btn-danger" type="submit">{{ action }}</button>
+            <a class="btn btn-outline-secondary" href="{{ back }}">Keep record</a>
+        </div>
+    </form>
+{% endblock %}

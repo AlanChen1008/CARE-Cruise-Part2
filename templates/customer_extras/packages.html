@@ -1,0 +1,100 @@
+{% extends 'customer/base.html' %}
+{% from 'customer_extras/_shared.html' import currency, csrf, booking_heading %}
+{% block title %}Cruise packages{% endblock %}
+{% block content %}
+    {{ booking_heading(booking, 'Cruise packages', 'payment') }}
+    {% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
+    {% if review %}
+        <section class="portal-panel mb-3 border-primary" aria-labelledby="package-review">
+            <h2 class="h5" id="package-review">Confirm package purchase</h2>
+            <p>{{ review.offer.package_name }} for <strong>{{ review.traveler.first_name }} {{ review.traveler.last_name }}</strong></p>
+            <p class="mb-3">Total for the entire cruise <strong class="ms-2">{{ currency(review.offer.amount) }}</strong></p>
+            <form class="d-flex flex-wrap gap-2" method="post" action="{{ url_for('customer_extras.packages', booking_id=booking.booking_id) }}">
+                {{ csrf() }}
+                <input type="hidden" name="quote" value="{{ token }}">
+                <button class="btn btn-primary" type="submit">Confirm purchase</button>
+                <a class="btn btn-outline-secondary" href="{{ url_for('customer_extras.packages', booking_id=booking.booking_id) }}">Change selection</a>
+            </form>
+        </section>
+    {% endif %}
+    <section class="portal-panel mb-3" aria-labelledby="available-packages">
+        <h2 class="h5" id="available-packages">Package catalog</h2>
+        {% if catalog %}
+            <ul class="list-group list-group-flush mb-3">
+                {% for item in catalog %}
+                    <li class="list-group-item px-0 py-3">
+                        <div class="row align-items-md-center g-2">
+                            <div class="col-12 col-md-5 fw-semibold">{{ item.package_name }}</div>
+                            <div class="col-12 col-md-7">
+                                <dl class="row gx-2 mb-0">
+                                    <div class="col-5">
+                                        <dt class="small text-body-secondary">Unit price</dt>
+                                        <dd class="mb-0">{{ currency(item.package_price) }}{% if item.charge_type in ('PER_NIGHT', 'PER_TRIP') %} <span class="small text-nowrap">/ {{ 'night' if item.charge_type == 'PER_NIGHT' else 'trip' }}</span>{% endif %}</dd>
+                                    </div>
+                                    <div class="col-3">
+                                        <dt class="small text-body-secondary">Age</dt>
+                                        <dd class="mb-0">{{ item.minimum }}+</dd>
+                                    </div>
+                                    <div class="col-4">
+                                        <dt class="small text-body-secondary">Trip total</dt>
+                                        <dd class="mb-0 fw-semibold">{{ currency(item.amount) }}</dd>
+                                    </div>
+                                </dl>
+                            </div>
+                        </div>
+                    </li>
+                {% endfor %}
+            </ul>
+            {% if not booking.before_departure %}
+                <p class="text-body-secondary mb-0">Package purchases close at departure.</p>
+            {% elif not travelers %}
+                <p class="text-body-secondary mb-0">This reservation has no travelers on record.</p>
+            {% elif catalog|selectattr('amount')|list %}
+                <form class="row g-3 align-items-end" method="get" action="{{ url_for('customer_extras.packages', booking_id=booking.booking_id) }}">
+                    <div class="col-sm-5">
+                        <label class="form-label" for="passenger">Traveler</label>
+                        <select class="form-select" id="passenger" name="passenger" required>
+                            <option value="">Select a traveler</option>
+                            {% for traveler in travelers %}
+                                <option value="{{ traveler.passenger_id }}" {% if selected.passenger == traveler.passenger_id|string %}selected{% endif %}>{{ traveler.first_name }} {{ traveler.last_name }} (age {{ traveler.age }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-sm-5">
+                        <label class="form-label" for="package">Package</label>
+                        <select class="form-select" id="package" name="package" required>
+                            <option value="">Select a package</option>
+                            {% for item in catalog if item.amount %}
+                                <option value="{{ item.package_id }}" {% if selected.package == item.package_id|string %}selected{% endif %}>{{ item.package_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-auto"><button type="submit" class="btn btn-outline-primary">Review cost</button></div>
+                </form>
+            {% endif %}
+        {% else %}
+            <p class="text-body-secondary mb-0">No packages are available for sale.</p>
+        {% endif %}
+    </section>
+    <section class="portal-panel" id="purchase-history" aria-labelledby="purchases-title">
+        <div class="d-flex justify-content-between flex-wrap align-items-center">
+            <h2 class="h5" id="purchases-title">Purchase history</h2>
+            {% if purchases %}<p class="fw-semibold">Package total {{ currency(total) }}</p>{% endif %}
+        </div>
+        {% if purchases %}
+            <div class="table-responsive" role="region" aria-label="Package purchase history" tabindex="0">
+                <table class="table mb-0 align-middle">
+                    <thead class="text-nowrap"><tr><th scope="col">Purchase</th><th scope="col">Traveler</th><th scope="col">Date</th><th scope="col">Amount</th></tr></thead>
+                    <tbody>
+                        {% for entry in purchases %}
+                            <tr><th scope="row">{{ entry.package_name }} <span class="text-secondary fw-normal">#{{ entry.purchase_id }}</span></th>
+                                <td>{{ entry.first_name }} {{ entry.last_name }}</td>
+                                <td>{{ entry.purchase_date.strftime('%b %d, %Y') }}</td>
+                                <td>{{ currency(entry.total_amount) }}</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}<p class="text-body-secondary mb-0">No package purchases for this booking yet.</p>{% endif %}
+    </section>
+{% endblock %}

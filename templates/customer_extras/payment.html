@@ -1,0 +1,81 @@
+{% extends 'customer/base.html' %}
+{% from 'customer_extras/_shared.html' import currency, csrf, booking_heading %}
+{% block title %}Payments{% endblock %}
+{% block content %}
+    {{ booking_heading(booking, 'Payments', 'packages') }}
+    {% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
+    <div class="row g-3 mb-3">
+        <section class="col-lg-7">
+            <div class="portal-panel h-100">
+                <h2 class="h5">Booking balance</h2>
+                <dl class="row mb-0">
+                    <dt class="col-7">Stateroom charges</dt><dd class="col-5 text-end">{{ currency(account.room_total) }}</dd>
+                    {% if account.room_quote %}
+                        <dd class="col-12 text-body-secondary small">
+                            {{ currency(account.room_quote.nightly_price) }} × {{ account.room_quote.total_nights }} nights × {{ account.room_quote.paying }} paying {{ 'traveler' if account.room_quote.paying == 1 else 'travelers' }}
+                        </dd>
+                    {% endif %}
+                    <dt class="col-7">Package charges</dt><dd class="col-5 text-end">{{ currency(account.package_total) }}</dd>
+                    <dt class="col-7">Total due</dt><dd class="col-5 text-end">{{ currency(account.total) }}</dd>
+                    <dt class="col-7">Payments recorded</dt><dd class="col-5 text-end">{{ currency(account.paid) }}</dd>
+                    <dt class="col-7 border-top pt-2">Remaining balance</dt><dd class="col-5 text-end border-top pt-2 fw-bold">{{ currency(account.remaining) }}</dd>
+                    {% if account.credit %}
+                        <dt class="col-7">Credit on record</dt><dd class="col-5 text-end">{{ currency(account.credit) }}</dd>
+                    {% endif %}
+                </dl>
+                {% if account.reason %}<p class="text-body-secondary mb-0 mt-2">{{ account.reason }}</p>{% endif %}
+            </div>
+        </section>
+        <section class="col-lg-5">
+            <div class="portal-panel h-100">
+                <h2 class="h5">Simulated payment</h2>
+                {% if account.remaining %}
+                    <p class="text-body-secondary">Choose a test method. This records a payment for the demo.</p>
+                    <form method="post" action="{{ url_for('customer_extras.review_payment', booking_id=booking.booking_id) }}">
+                        {{ csrf() }}
+                        <div class="mb-3">
+                            <label class="form-label" for="method">Payment method</label>
+                            <select class="form-select" id="method" name="method" required>
+                                <option value="">Select a method</option>
+                                {% for method in methods %}
+                                    <option value="{{ method }}" {% if selected_method|default('') == method %}selected{% endif %}>{{ method }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="amount">Partial payment (optional)</label>
+                            <div class="input-group">
+                                <span class="input-group-text">USD</span>
+                                <input class="form-control" type="number" name="amount" id="amount"
+                                       min="0.01" max="{{ [account.remaining, 99999999.99]|min }}" step="0.01"
+                                       value="{{ entered|default('') }}" aria-describedby="amount-help">
+                            </div>
+                            <div class="form-text" id="amount-help">Leave blank to pay the full remaining balance.</div>
+                        </div>
+                        <button class="btn btn-primary" type="submit">Review payment</button>
+                    </form>
+                {% elif account.remaining is not none %}
+                    <p class="mb-0">This travel group has no balance due.</p>
+                {% else %}
+                    <p class="mb-0">A balance must be available before this group can pay online.</p>
+                {% endif %}
+            </div>
+        </section>
+    </div>
+    <section class="portal-panel" id="payment-history" aria-labelledby="history-title">
+        <h2 class="h5" id="history-title">Payment history</h2>
+        {% if account.payments %}
+            <div class="table-responsive" role="region" aria-label="Payments recorded" tabindex="0">
+                <table class="table mb-0 align-middle">
+                    <thead class="text-nowrap"><tr><th scope="col">Payment</th><th scope="col">Date</th><th scope="col">Method</th><th scope="col">Amount</th></tr></thead>
+                    <tbody>
+                        {% for record in account.payments %}
+                            <tr><th scope="row">#{{ record.payment_id }}</th><td>{{ record.payment_date.strftime('%b %d, %Y') }}</td>
+                                <td>{{ record.payment_method }}</td><td>{{ currency(record.payment_amount) }}</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}<p class="text-body-secondary mb-0">No payments recorded for this travel group yet.</p>{% endif %}
+    </section>
+{% endblock %}
