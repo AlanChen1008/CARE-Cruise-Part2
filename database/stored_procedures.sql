@@ -104,6 +104,7 @@ END $$
 
 -- =====================================================
 -- Procedure 3: Get Customer Bookings
+-- Updated to support multiple travel groups per user.
 -- =====================================================
 
 CREATE PROCEDURE sp_get_customer_bookings(
@@ -130,11 +131,8 @@ BEGIN
 
     FROM rsy_user u
 
-    JOIN rsy_passenger p
-        ON u.passenger_id = p.passenger_id
-
     JOIN rsy_travel_group g
-        ON p.group_id = g.group_id
+        ON u.user_id = g.user_id
 
     JOIN rsy_booking b
         ON g.group_id = b.group_id
@@ -163,6 +161,7 @@ BEGIN
     ORDER BY b.booking_date DESC, b.booking_id;
 
 END $$
+
 
 
 -- =====================================================

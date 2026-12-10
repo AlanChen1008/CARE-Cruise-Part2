@@ -10,7 +10,7 @@ class BookingError(Exception):
     pass
 
 
-def create_booking(group_id, trip_id, room_id):
+def create_booking(group_id, trip_id, room_id, user_id):
 
     MAX_RETRIES = 3
 
@@ -22,7 +22,25 @@ def create_booking(group_id, trip_id, room_id):
         try:
             connection.start_transaction()
 
-            # 1. Lock the requested trip-room rate
+            # 1. Validate the customer account
+            cursor.execute(
+                """
+                SELECT user_id
+                FROM rsy_user
+                WHERE user_id = %s
+                  AND role = 'CUSTOMER'
+                  AND is_active = TRUE
+                FOR UPDATE
+                """,
+                (user_id,)
+            )
+
+            if not cursor.fetchone():
+                raise BookingError(
+                    "Invalid or inactive customer account."
+                )
+
+            # 2. Lock the requested trip-room rate
             cursor.execute(
                 """
                 SELECT r.rate_id, r.nightly_price
@@ -46,26 +64,27 @@ def create_booking(group_id, trip_id, room_id):
                     "Invalid trip or room."
                 )
 
-            # 2. Validate the travel group
+            # 3. Validate travel group ownership
             cursor.execute(
                 """
                 SELECT group_id
                 FROM rsy_travel_group
                 WHERE group_id = %s
                   AND trip_id = %s
+                  AND user_id = %s
                 FOR UPDATE
                 """,
-                (group_id, trip_id)
+                (group_id, trip_id, user_id)
             )
 
             group = cursor.fetchone()
 
             if not group:
                 raise BookingError(
-                    "Invalid travel group for this trip."
+                    "Invalid travel group or access denied."
                 )
 
-            # 3. Check existing bookings
+            # 4. Check existing bookings
             cursor.execute(
                 """
                 SELECT booking_id
@@ -77,26 +96,28 @@ def create_booking(group_id, trip_id, room_id):
                 (trip_id, room_id)
             )
 
-            existing_booking = cursor.fetchone()
-
-            if existing_booking:
+            if cursor.fetchone():
                 raise BookingError(
                     "This room is already booked."
                 )
 
-            # 4. Insert booking
+            # 5. Insert booking
             cursor.execute(
                 """
                 INSERT INTO rsy_booking
                 (booking_date, group_id, room_id, trip_id)
                 VALUES (%s, %s, %s, %s)
                 """,
-                (date.today(), group_id, room_id, trip_id)
+                (
+                    date.today(),
+                    group_id,
+                    room_id,
+                    trip_id
+                )
             )
 
             booking_id = cursor.lastrowid
 
-            # 5. Commit transaction
             connection.commit()
 
             return {
@@ -130,7 +151,6 @@ def create_booking(group_id, trip_id, room_id):
 
             connection.rollback()
 
-            # Deadlock or lock wait timeout
             if e.errno in (1213, 1205):
 
                 if attempt < MAX_RETRIES - 1:
@@ -139,7 +159,8 @@ def create_booking(group_id, trip_id, room_id):
 
                 return {
                     "success": False,
-                    "message": "Booking system is busy. Please retry."
+                    "message":
+                        "Booking system is busy. Please retry."
                 }
 
             raise
