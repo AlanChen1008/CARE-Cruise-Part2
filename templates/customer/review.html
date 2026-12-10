@@ -1,0 +1,29 @@
+{% extends 'customer/base.html' %}
+{% block title %}Review reservation{% endblock %}
+{% block content %}
+    <a class="back-link" href="{{ url_for('customer.group_detail', trip_id=trip.trip_id, group_id=group.group_id, room_id=room.room_id) }}">← Travel group {{ group.group_number }}</a>
+    <h1>Review reservation</h1>
+    <div class="portal-panel form-panel">
+        {% if error %}<div class="alert alert-warning" role="alert">{{ error }}</div>{% endif %}
+        <h2 class="h4">{{ trip.trip_name }}</h2>
+        <p>{{ trip.start_datetime.strftime('%b %d, %Y') }} · {{ trip.total_nights }} nights · {{ trip.ship_name }}</p>
+        <dl class="row">
+            <dt class="col-sm-5">Stateroom</dt>
+            <dd class="col-sm-7">{{ room.room_number }} · {{ room.room_type }} · Capacity {{ room.bed_count }}</dd>
+            <dt class="col-sm-5">Travel group {{ group.group_number }}</dt>
+            <dd class="col-sm-7">{{ passengers|length }} travelers · {{ quote.paying }} paying · {{ quote.free }} under 5</dd>
+            <dt class="col-sm-5">Per guest aged 5+ per night</dt>
+            <dd class="col-sm-7">USD {{ '{:,.2f}'.format(room.nightly_price) }}</dd>
+            <dt class="col-sm-5">Estimated stateroom fare</dt>
+            <dd class="col-sm-7"><strong>USD {{ '{:,.2f}'.format(quote.total) }}</strong></dd>
+        </dl>
+        <p class="text-body-secondary">Children under 5 stay free and count toward stateroom capacity. Payment and packages are pending integration.</p>
+        {% if can_confirm %}
+            <form method="post">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="estimate" value="{{ '{:.2f}'.format(quote.total) }}">
+                <button class="btn btn-primary" type="submit">Confirm reservation</button>
+            </form>
+        {% endif %}
+    </div>
+{% endblock %}

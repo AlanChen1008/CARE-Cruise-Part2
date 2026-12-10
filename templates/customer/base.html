@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Customer portal{% endblock %} | CARE Cruise</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='customer/vendor/bootstrap/bootstrap.min.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='customer/portal.css') }}">
+</head>
+<body>
+    <a class="visually-hidden-focusable" href="#main">Skip to content</a>
+    <header class="portal-header">
+        <div class="container nav-shell">
+            <a class="brand" href="{{ url_for('customer.dashboard') }}">CARE <span>Cruise</span></a>
+            {% if session.get('user_id') %}
+                <nav aria-label="Customer portal" class="portal-nav">
+                    {% set section = request.endpoint.rsplit('.', 1)[-1] if request.endpoint else '' %}
+                    {% for endpoint, label, related in [
+                        ('trips', 'Cruises', ('trips', 'trip_detail', 'rooms', 'select_group', 'review_booking')),
+                        ('groups', 'Travel groups', ('groups', 'group_detail', 'passenger')),
+                        ('bookings', 'My bookings', ('bookings', 'booking_detail', 'cancel_booking')),
+                        ('profile', 'My profile', ('profile',))] %}
+                        <a href="{{ url_for('customer.' ~ endpoint) }}"
+                           {% if section in related %}aria-current="{{ 'page' if section == endpoint else 'location' }}"{% endif %}>{{ label }}</a>
+                    {% endfor %}
+                </nav>
+                <form action="{{ url_for('auth.logout') }}" method="post">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button class="btn btn-sm btn-outline-light" type="submit">Sign out</button>
+                </form>
+            {% endif %}
+        </div>
+    </header>
+    <main class="container portal-main" id="main">
+        {% for category, message in get_flashed_messages(with_categories=true) %}
+            <div class="alert alert-{{ category }}" role="status">{{ message }}</div>
+        {% endfor %}
+        {% block content %}{% endblock %}
+    </main>
+</body>
+</html>

@@ -1,0 +1,24 @@
+{% extends 'customer/base.html' %}
+{% block title %}My profile{% endblock %}
+{% block content %}
+    <h1>My profile</h1>
+    <form class="portal-panel form-panel" method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% if errors.get('duplicate') %}
+            <div class="alert alert-danger" role="alert">{{ errors.duplicate }}</div>
+        {% endif %}
+        {% for name, label, limit in [('username', 'Username', 50), ('email', 'Email address', 100)] %}
+            <div class="mb-3">
+                <label for="{{ name }}" class="form-label">{{ label }}</label>
+                <input class="form-control{% if errors.get(name) %} is-invalid{% endif %}"
+                       id="{{ name }}" name="{{ name }}" type="{{ 'email' if name == 'email' else 'text' }}"
+                       autocomplete="{{ name }}" value="{{ values[name] }}" maxlength="{{ limit }}" required
+                       {% if errors.get(name) %}aria-invalid="true" aria-describedby="{{ name }}-error"{% endif %}>
+                {% if errors.get(name) %}
+                    <div class="invalid-feedback" id="{{ name }}-error">{{ errors[name] }}</div>
+                {% endif %}
+            </div>
+        {% endfor %}
+        <button class="btn btn-primary" type="submit">Save profile</button>
+    </form>
+{% endblock %}

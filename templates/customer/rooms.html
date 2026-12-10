@@ -1,0 +1,24 @@
+{% extends 'customer/base.html' %}
+{% block title %}Available staterooms{% endblock %}
+{% block content %}
+    <a class="back-link" href="{{ url_for('customer.trip_detail', trip_id=trip.trip_id) }}">← Cruise details</a>
+    <h1>Available staterooms</h1>
+    <p class="text-body-secondary">{{ trip.trip_name }} · {{ trip.total_nights }} nights</p>
+    {% if rooms %}
+        <div class="row g-3">
+            {% for room in rooms %}
+                <section class="col-md-6 col-xl-4">
+                    <div class="portal-panel h-100">
+                        <h2 class="h5">{{ room.room_type }} · {{ room.room_number }}</h2>
+                        <p>Deck {{ room.floor_number }} · {{ room.room_location|title }}<br>
+                            Capacity {{ room.bed_count }} · {{ room.size_sqft }} sq ft</p>
+                        <p class="trip-meta"><strong>USD {{ '{:,.2f}'.format(room.nightly_price) }}</strong> / guest aged 5+ / night</p>
+                        <a class="btn btn-primary" href="{{ url_for('customer.select_group', trip_id=trip.trip_id, room_id=room.room_id) }}">Choose stateroom <span class="visually-hidden">{{ room.room_number }}</span></a>
+                    </div>
+                </section>
+            {% endfor %}
+        </div>
+    {% else %}
+        <p class="portal-panel">There are no available staterooms for this cruise.</p>
+    {% endif %}
+{% endblock %}

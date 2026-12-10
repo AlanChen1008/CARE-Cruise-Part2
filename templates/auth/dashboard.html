@@ -1,0 +1,36 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>CARE Cruise - Dashboard</title>
+</head>
+
+<body>
+
+    <h1>CARE Cruise Management System</h1>
+
+    <h2>{{ session["role"] }} Dashboard</h2>
+
+    <p>Welcome, {{ session["username"] }}!</p>
+
+    <p>User ID: {{ session["user_id"] }}</p>
+
+    <p>Role: {{ session["role"] }}</p>
+
+
+    <form action="{{ url_for('auth.logout') }}"
+        method="POST">
+
+        <input type="hidden"
+            name="csrf_token"
+            value="{{ csrf_token() }}">
+
+        <button type="submit">Logout</button>
+
+    </form>
+
+
+</body>
+</html>

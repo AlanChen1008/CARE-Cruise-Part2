@@ -1,0 +1,128 @@
+:root {
+    --care-ink: #10364a;
+    --care-water: #126475;
+    --care-paper: #f2f7f8;
+    --care-edge: #d7e4e8;
+}
+
+body {
+    background: var(--care-paper);
+    color: var(--care-ink);
+    overflow-wrap: anywhere;
+}
+
+.portal-header {
+    background: var(--care-ink);
+    color: white;
+}
+
+.nav-shell, .portal-nav {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .75rem 1.15rem;
+}
+
+.nav-shell {
+    padding-block: .95rem;
+}
+
+.portal-nav {
+    margin-inline-end: auto;
+}
+
+.brand, .portal-nav a {
+    color: white;
+    text-decoration: none;
+}
+
+.brand {
+    font-weight: 800;
+    font-size: 1.25rem;
+}
+
+.brand span {
+    color: #a6e3e4;
+    font-weight: 500;
+}
+
+.portal-nav a {
+    color: #e0eff1;
+    text-underline-offset: .3em;
+}
+
+.portal-nav a:hover, .portal-nav [aria-current] {
+    color: white;
+    text-decoration: underline;
+}
+
+.portal-main {
+    padding-block: clamp(1.25rem, 4vw, 3rem);
+}
+
+.portal-hero, .portal-panel {
+    border-radius: .85rem;
+    padding: clamp(1rem, 3vw, 1.75rem);
+}
+
+.portal-hero {
+    background: linear-gradient(115deg, var(--care-ink), var(--care-water));
+    color: white;
+}
+
+.portal-hero h1 {
+    max-width: 25ch;
+}
+
+.portal-panel {
+    background: #fff;
+    border: 1px solid var(--care-edge);
+}
+
+.trip-card {
+    display: flex;
+    flex-direction: column;
+}
+
+.trip-meta, .back-link {
+    color: var(--care-water);
+    font-weight: 600;
+}
+
+.back-link {
+    display: inline-block;
+    margin-bottom: .85rem;
+}
+
+.form-panel {
+    max-width: 46rem;
+}
+
+.btn-primary {
+    --bs-btn-bg: #126475;
+    --bs-btn-border-color: #126475;
+    --bs-btn-hover-bg: #0d4e5c;
+    --bs-btn-hover-border-color: #0d4e5c;
+    --bs-btn-active-bg: #0c4050;
+    --bs-btn-active-border-color: #0c4050;
+}
+
+.btn-outline-primary {
+    --bs-btn-color: #126475;
+    --bs-btn-border-color: #126475;
+    --bs-btn-hover-bg: #126475;
+    --bs-btn-hover-border-color: #126475;
+    --bs-btn-active-bg: #0d4e5c;
+    --bs-btn-active-border-color: #0d4e5c;
+}
+
+@media (max-width: 767px) {
+    .portal-nav {
+        order: 1;
+        flex-basis: 100%;
+    }
+
+    .nav-shell form {
+        margin-inline-start: auto;
+    }
+}

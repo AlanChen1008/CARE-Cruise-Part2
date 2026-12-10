@@ -1,0 +1,12 @@
+{% extends 'customer/base.html' %}
+{% block title %}Cancel booking{% endblock %}
+{% block content %}
+    <a class="back-link" href="{{ url_for('customer.booking_detail', booking_id=booking.booking_id) }}">← Booking #{{ booking.booking_id }}</a>
+    <h1>Cancel booking #{{ booking.booking_id }}?</h1>
+    <form method="post" class="portal-panel form-panel">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <p>This will release stateroom {{ booking.room_number }} on {{ booking.trip_name }}. Your travel group and travelers will remain saved.</p>
+        <button class="btn btn-danger" type="submit">Confirm cancellation</button>
+        <a class="btn btn-outline-secondary" href="{{ url_for('customer.booking_detail', booking_id=booking.booking_id) }}">Keep booking</a>
+    </form>
+{% endblock %}

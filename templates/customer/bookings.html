@@ -1,0 +1,24 @@
+{% extends 'customer/base.html' %}
+{% block title %}My bookings{% endblock %}
+{% block content %}
+    <h1>My bookings</h1>
+    {% if bookings %}
+        <div class="row g-3">
+            {% for booking in bookings %}
+                <section class="col-md-6">
+                    <div class="portal-panel h-100">
+                        <p class="trip-meta">Booking #{{ booking.booking_id }} · {{ booking.start_datetime.strftime('%b %d, %Y') }}</p>
+                        <h2 class="h5">{{ booking.trip_name }}</h2>
+                        <p>{{ booking.ship_name }}<br>{{ booking.room_type }} · Stateroom {{ booking.room_number }}</p>
+                        <a class="btn btn-outline-primary" href="{{ url_for('customer.booking_detail', booking_id=booking.booking_id) }}">Open booking <span class="visually-hidden">{{ booking.booking_id }}</span></a>
+                    </div>
+                </section>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="portal-panel">
+            <p>You have no stateroom reservations yet.</p>
+            <a class="btn btn-primary" href="{{ url_for('customer.trips') }}">Find a cruise</a>
+        </div>
+    {% endif %}
+{% endblock %}

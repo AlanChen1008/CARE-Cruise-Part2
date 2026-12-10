@@ -1,0 +1,84 @@
+{% extends 'customer/base.html' %}
+{% block title %}{{ trip.trip_name }}{% endblock %}
+{% block content %}
+    <a class="back-link" href="{{ url_for('customer.trips') }}">← Cruises</a>
+    <section class="portal-hero">
+        <p class="mb-2">{{ trip.ship_name }} · {{ trip.total_nights }} nights</p>
+        <h1>{{ trip.trip_name }}</h1>
+        <div class="row g-3 mb-4">
+            <div class="col-md-6">
+                <strong>Departs {{ trip.start_port }}</strong><br>{{ trip.start_datetime.strftime('%b %d, %Y at %H:%M') }}
+            </div>
+            <div class="col-md-6">
+                <strong>Arrives at {{ trip.end_port }}</strong><br>{{ trip.end_datetime.strftime('%b %d, %Y at %H:%M') }}
+            </div>
+        </div>
+        <a class="btn btn-light" href="{{ url_for('customer.rooms', trip_id=trip.trip_id) }}">See available staterooms</a>
+    </section>
+    <section class="portal-panel mt-4">
+        <h2 class="h4">Itinerary</h2>
+        {% if stops %}
+            <ol class="list-group list-group-numbered list-group-flush">
+                {% for stop in stops %}
+                    <li class="list-group-item">
+                        <strong>{{ stop.port_name }}, {{ stop.country }}</strong>
+                        <span class="d-block text-body-secondary">
+                            Arrives {{ stop.arrival_datetime.strftime('%b %d at %H:%M') }} ·
+                            Departs {{ stop.departure_datetime.strftime('%b %d at %H:%M') }}
+                        </span>
+                    </li>
+                {% endfor %}
+            </ol>
+        {% else %}
+            <p class="mb-0">There are no intermediate stops listed for this sailing.</p>
+        {% endif %}
+    </section>
+    <div class="row g-3 mt-2">
+        <section class="col-lg-4">
+            <div class="portal-panel h-100">
+                <h2 class="h5">Dining</h2>
+                <ul class="list-group list-group-flush">
+                    {% for item in restaurants %}
+                        <li class="list-group-item px-0">
+                            <strong>{{ item.restaurant_name }}</strong><br>
+                            Deck {{ item.floor_number }} ·
+                            {% if item.open_time == '00:00' and item.close_time in ('00:00', '24:00') %}Open 24 hours
+                            {% else %}{{ item.open_time }}–{{ item.close_time }}{% endif %}
+                        </li>
+                    {% else %}
+                        <li class="list-group-item px-0">No dining details listed.</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </section>
+        <section class="col-lg-4">
+            <div class="portal-panel h-100">
+                <h2 class="h5">Activities</h2>
+                <ul class="list-group list-group-flush">
+                    {% for item in activities %}
+                        <li class="list-group-item px-0">
+                            <strong>{{ item.activity_name }}</strong><br>
+                            Deck {{ item.floor_number }}{% if item.age_limit %} · Ages {{ item.age_limit }}+{% endif %}
+                        </li>
+                    {% else %}
+                        <li class="list-group-item px-0">No activity details listed.</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </section>
+        <section class="col-lg-4">
+            <div class="portal-panel h-100">
+                <h2 class="h5">Stateroom types aboard</h2>
+                <ul class="list-group list-group-flush">
+                    {% for item in room_types %}
+                        <li class="list-group-item px-0">
+                            <strong>{{ item.type_name }}</strong><br>{{ item.bed_count }} beds · {{ item.size_sqft }} sq ft
+                        </li>
+                    {% else %}
+                        <li class="list-group-item px-0">No stateroom details listed.</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </section>
+    </div>
+{% endblock %}

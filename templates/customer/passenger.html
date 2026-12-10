@@ -1,0 +1,28 @@
+{% extends 'customer/base.html' %}
+{% block title %}{{ 'Edit traveler' if passenger_id else 'Add traveler' }}{% endblock %}
+{% block content %}
+    <a class="back-link" href="{{ url_for('customer.group_detail', trip_id=trip_id, group_id=group.group_id, room_id=room_id) }}">← Travel group {{ group.group_number }}</a>
+    <h1>{{ 'Edit traveler' if passenger_id else 'Add traveler' }}</h1>
+    <form method="post" class="portal-panel form-panel">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="row g-3">
+            {% for name, label, limit, required in fields %}
+                <div class="{{ 'col-12' if name == 'address' else 'col-md-6' }}">
+                    <label class="form-label" for="{{ name }}">{{ label }}{% if not required %} <span class="text-body-secondary">(optional)</span>{% endif %}</label>
+                    <input class="form-control{% if errors.get(name) %} is-invalid{% endif %}"
+                           id="{{ name }}" name="{{ name }}"
+                           type="{{ {'age': 'number', 'phone': 'tel', 'email': 'email'}.get(name, 'text') }}"
+                           value="{{ values.get(name, '') if values.get(name) is not none else '' }}"
+                           {% if name == 'age' %}min="0" max="125" {% if booked %}readonly{% endif %}
+                           {% else %}maxlength="{{ limit }}"{% endif %}
+                           {% if required %}required{% endif %}
+                           {% if errors.get(name) %}aria-invalid="true" aria-describedby="{{ name }}-error"{% endif %}>
+                    {% if errors.get(name) %}
+                        <div class="invalid-feedback" id="{{ name }}-error">{{ errors[name] }}</div>
+                    {% endif %}
+                </div>
+            {% endfor %}
+        </div>
+        <button class="btn btn-primary mt-4" type="submit">Save traveler</button>
+    </form>
+{% endblock %}

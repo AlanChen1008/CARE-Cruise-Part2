@@ -1,0 +1,35 @@
+{% extends 'customer/base.html' %}
+{% block title %}Booking #{{ booking.booking_id }}{% endblock %}
+{% block content %}
+    <a class="back-link" href="{{ url_for('customer.bookings') }}">← My bookings</a>
+    <h1>Booking #{{ booking.booking_id }}</h1>
+    <div class="row g-3">
+        <section class="col-lg-8">
+            <div class="portal-panel">
+                <h2 class="h4">{{ booking.trip_name }}</h2>
+                <dl class="row">
+                    <dt class="col-sm-4">Sailing dates</dt>
+                    <dd class="col-sm-8">{{ booking.start_datetime.strftime('%b %d, %Y') }} – {{ booking.end_datetime.strftime('%b %d, %Y') }}</dd>
+                    <dt class="col-sm-4">Ship and stateroom</dt>
+                    <dd class="col-sm-8">{{ booking.ship_name }} · {{ booking.room_type }} {{ booking.room_number }}</dd>
+                    <dt class="col-sm-4">Reserved on</dt>
+                    <dd class="col-sm-8">{{ booking.booking_date.strftime('%b %d, %Y') }}</dd>
+                    <dt class="col-sm-4">Group {{ booking.group_number }}</dt>
+                    <dd class="col-sm-8">{{ passengers|length }} saved travelers</dd>
+                </dl>
+                <a class="btn btn-primary" href="{{ url_for('customer.group_detail', trip_id=booking.trip_id, group_id=booking.group_id) }}">Manage travelers</a>
+                {% if block %}
+                    <p class="text-body-secondary mt-3 mb-0">{{ block }}</p>
+                {% else %}
+                    <a class="btn btn-outline-danger" href="{{ url_for('customer.cancel_booking', booking_id=booking.booking_id) }}">Cancel booking</a>
+                {% endif %}
+            </div>
+        </section>
+        <section class="col-lg-4">
+            <div class="portal-panel">
+                <h2 class="h5">Packages and payments</h2>
+                <p class="mb-0">Package purchases and simulated payments are pending integration.</p>
+            </div>
+        </section>
+    </div>
+{% endblock %}
