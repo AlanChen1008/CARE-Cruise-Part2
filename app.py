@@ -3,6 +3,7 @@ import os
 from flask import Flask, jsonify
 from db import get_db_connection
 from auth.routes import auth_bp
+from customer.routes import customer_bp
 from flask_wtf.csrf import CSRFProtect
 app = Flask(__name__)
 
@@ -11,6 +12,7 @@ csrf = CSRFProtect(app)
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 app.register_blueprint(auth_bp)
+app.register_blueprint(customer_bp)
 
 @app.route("/")
 def home():

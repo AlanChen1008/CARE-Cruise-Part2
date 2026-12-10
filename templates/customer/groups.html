@@ -1,0 +1,42 @@
+{% extends 'customer/base.html' %}
+{% block title %}Travel groups{% endblock %}
+{% block content %}
+    {% if room %}
+        <a class="back-link" href="{{ url_for('customer.rooms', trip_id=trip.trip_id) }}">← Staterooms</a>
+        <h1>Choose your travel group</h1>
+        <p>{{ trip.trip_name }} · Stateroom {{ room.room_number }} · Capacity {{ room.bed_count }} travelers</p>
+        <form method="post" action="{{ url_for('customer.create_group', trip_id=trip.trip_id, room_id=room.room_id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn btn-primary mb-3" type="submit">Create travel group</button>
+        </form>
+    {% else %}
+        <h1>Travel groups</h1>
+        <p>Manage the travelers saved for each cruise.</p>
+    {% endif %}
+    <div class="row g-3">
+        {% for group in groups %}
+            <section class="col-md-6">
+                <div class="portal-panel h-100">
+                    <h2 class="h5">Group {{ group.group_number }}</h2>
+                    <p>{{ group.trip_name }}<br>{{ group.guest_count }} travelers · {{ group.booking_count }} reservations</p>
+                    {% if room and group.booking_count == 0 %}
+                        <a class="btn btn-outline-primary" href="{{ url_for('customer.group_detail', trip_id=group.trip_id, group_id=group.group_id, room_id=room.room_id) }}">Choose group {{ group.group_number }}</a>
+                    {% else %}
+                        <a class="btn btn-outline-primary" href="{{ url_for('customer.group_detail', trip_id=group.trip_id, group_id=group.group_id) }}">Manage group {{ group.group_number }}</a>
+                    {% endif %}
+                </div>
+            </section>
+        {% else %}
+            <div class="col">
+                <div class="portal-panel">
+                    {% if room %}
+                        <p class="mb-0">You have no saved travel groups for this cruise.</p>
+                    {% else %}
+                        <p>Choose a cruise and stateroom to create your first travel group.</p>
+                        <a class="btn btn-outline-primary" href="{{ url_for('customer.trips') }}">Find a cruise</a>
+                    {% endif %}
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+{% endblock %}

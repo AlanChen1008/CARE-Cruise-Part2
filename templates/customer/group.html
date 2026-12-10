@@ -1,0 +1,35 @@
+{% extends 'customer/base.html' %}
+{% block title %}Group {{ group.group_number }}{% endblock %}
+{% block content %}
+    <a class="back-link" href="{{ url_for('customer.groups') }}">← Travel groups</a>
+    <h1>Travel group {{ group.group_number }}</h1>
+    <p>{{ trip.trip_name }}</p>
+    <div class="d-flex flex-wrap gap-2 mb-4">
+        {% if not booked %}
+            <a class="btn btn-primary" href="{{ url_for('customer.passenger', trip_id=trip.trip_id, group_id=group.group_id, room_id=room_id) }}">Add traveler</a>
+            {% if room_id and passengers %}
+                <a class="btn btn-outline-primary" href="{{ url_for('customer.review_booking', trip_id=trip.trip_id, room_id=room_id, group_id=group.group_id) }}">Review reservation</a>
+            {% endif %}
+            <a class="btn btn-outline-secondary" href="{{ url_for('customer.rooms', trip_id=trip.trip_id) }}">Browse staterooms</a>
+        {% else %}
+            <p class="mb-0">You can update traveler details for this reserved group. Traveler ages and additions are fixed while a reservation is active.</p>
+        {% endif %}
+    </div>
+    <div class="portal-panel">
+        <h2 class="h4">Travelers</h2>
+        {% if passengers %}
+            <ul class="list-group list-group-flush">
+                {% for person in passengers %}
+                    <li class="list-group-item px-0 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        <div><strong>{{ person.first_name }} {{ person.last_name }}</strong><br>
+                            <span class="text-body-secondary">Age {{ person.age }}{% if person.email %} · {{ person.email }}{% endif %}</span>
+                        </div>
+                        <a class="btn btn-sm btn-outline-primary" href="{{ url_for('customer.passenger', trip_id=trip.trip_id, group_id=group.group_id, passenger_id=person.passenger_id, room_id=room_id) }}">Edit <span class="visually-hidden">{{ person.first_name }} {{ person.last_name }}</span></a>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="mb-0">Add at least one traveler before reviewing a reservation.</p>
+        {% endif %}
+    </div>
+{% endblock %}

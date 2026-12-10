@@ -1,0 +1,16 @@
+{% macro trip_cards(trips) %}
+    <div class="row g-3">
+        {% for trip in trips %}
+            <div class="col-md-6 col-xl-4">
+                <article class="portal-panel trip-card h-100">
+                    <p class="trip-meta">{{ trip.start_datetime.strftime('%b %d, %Y') }} · {{ trip.total_nights }} nights</p>
+                    <h3 class="h5">{{ trip.trip_name }}</h3>
+                    <p class="mb-1">{{ trip.start_port }} <span aria-label="to">→</span> {{ trip.end_port }}</p>
+                    <p class="text-body-secondary">{{ trip.ship_name }}</p>
+                    <a class="btn btn-outline-primary mt-auto align-self-start"
+                       href="{{ url_for('customer.trip_detail', trip_id=trip.trip_id) }}">View cruise <span class="visually-hidden">{{ trip.trip_name }}</span></a>
+                </article>
+            </div>
+        {% endfor %}
+    </div>
+{% endmacro %}

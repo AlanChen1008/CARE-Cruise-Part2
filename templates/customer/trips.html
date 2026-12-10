@@ -1,0 +1,44 @@
+{% extends 'customer/base.html' %}
+{% from 'customer/_trips.html' import trip_cards %}
+{% block title %}Find cruises{% endblock %}
+{% block content %}
+    <h1>Find a cruise</h1>
+    <form method="get" class="portal-panel mb-4">
+        {% if error %}<p class="alert alert-danger" role="alert">{{ error }}</p>{% endif %}
+        <div class="row g-3">
+            <div class="col-md-6 col-lg-3">
+                <label class="form-label" for="port">Departure or arrival port</label>
+                <select class="form-select" name="port" id="port">
+                    <option value="">Any port</option>
+                    {% for port in ports %}
+                        <option value="{{ port.port_id }}" {% if filters.port == port.port_id|string %}selected{% endif %}>{{ port.port_name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-6 col-lg-3">
+                <label class="form-label" for="from">Depart on or after</label>
+                <input class="form-control" type="date" name="from" id="from" value="{{ filters['from'] }}">
+            </div>
+            <div class="col-md-6 col-lg-3">
+                <label class="form-label" for="to">Depart on or before</label>
+                <input class="form-control" type="date" name="to" id="to" value="{{ filters['to'] }}">
+            </div>
+            <div class="col-md-6 col-lg-3">
+                <label class="form-label" for="nights">Number of nights</label>
+                <input class="form-control" type="number" min="1" name="nights" id="nights" value="{{ filters.nights }}" placeholder="Any length">
+            </div>
+        </div>
+        <div class="mt-3 d-flex gap-2">
+            <button class="btn btn-primary" type="submit">Search cruises</button>
+            <a class="btn btn-outline-secondary" href="{{ url_for('customer.trips') }}">Clear filters</a>
+        </div>
+    </form>
+    {% if not error %}
+        <h2 class="h4">{{ trips|length }} {{ 'cruise' if trips|length == 1 else 'cruises' }} found</h2>
+        {% if trips %}
+            {{ trip_cards(trips) }}
+        {% else %}
+            <p class="portal-panel">No cruises match your filters. Try a different port, date range, or duration.</p>
+        {% endif %}
+    {% endif %}
+{% endblock %}

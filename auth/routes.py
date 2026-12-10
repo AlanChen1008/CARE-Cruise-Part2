@@ -148,7 +148,7 @@ def login():
             )
 
         return redirect(
-            url_for("auth.customer_dashboard")
+            url_for("customer.dashboard")
         )
 
     return render_template("auth/login.html")
@@ -160,13 +160,6 @@ def logout():
     session.clear()
 
     return redirect(url_for("auth.login"))
-
-
-@auth_bp.route("/customer/dashboard")
-@role_required("CUSTOMER")
-def customer_dashboard():
-
-    return render_template("auth/dashboard.html")
 
 
 @auth_bp.route("/employee/dashboard")

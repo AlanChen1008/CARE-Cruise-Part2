@@ -1,0 +1,25 @@
+{% extends 'customer/base.html' %}
+{% from 'customer/_trips.html' import trip_cards %}
+{% block title %}Customer dashboard{% endblock %}
+{% block content %}
+    <section class="portal-hero">
+        <h1>Welcome, {{ session['username'] }}</h1>
+        <p>Find a sailing, choose a stateroom, and manage your reservations.</p>
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-light" href="{{ url_for('customer.trips') }}">Find a cruise</a>
+            <a class="btn btn-outline-light" href="{{ url_for('customer.bookings') }}">My bookings</a>
+        </div>
+    </section>
+    <section class="mt-4" aria-labelledby="featured">
+        <h2 id="featured">Cruises with availability</h2>
+        {% if trips %}
+            {{ trip_cards(trips) }}
+        {% else %}
+            <p class="portal-panel">There are no available staterooms at the moment.</p>
+        {% endif %}
+    </section>
+    <section class="portal-panel mt-4">
+        <h2 class="h5">Packages and payments</h2>
+        <p class="mb-0">Open a reservation in My bookings to see available services. Package purchases and simulated payments are pending integration.</p>
+    </section>
+{% endblock %}
