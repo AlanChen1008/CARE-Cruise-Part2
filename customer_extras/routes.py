@@ -111,8 +111,8 @@ def packages(booking_id):
 
 def payment_context(booking_id):
     with data.db_cursor() as cursor:
-        booking, travelers = services.booking_context(cursor, booking_id, session["user_id"])
-        account = services.group_account(cursor, booking["group_id"], booking["trip_id"], travelers)
+        booking, _ = services.booking_context(cursor, booking_id, session["user_id"])
+        account = services.group_account(cursor, booking["group_id"], booking["trip_id"])
     return booking, account
 
 

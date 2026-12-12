@@ -1,6 +1,6 @@
 """Employee dashboard, catalog and operational records."""
 
-from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, redirect, render_template, request, session, url_for
 from flask_wtf.csrf import CSRFError
 from mysql.connector import Error
 
@@ -9,7 +9,8 @@ from customer import data
 from customer_extras.services import group_account
 from employee import analytics, mutations, services
 from employee.catalog import NAVIGATION, RESOURCES
-from member3_common import ChangeError, database_message
+from member3_common import ChangeError, database_message, integer, one
+from transactions import create_booking
 
 
 employee_bp = Blueprint("employee", __name__, url_prefix="/employee")
@@ -88,6 +89,52 @@ def records(slug):
     return render_template("employee/list.html", slug=slug, resource=resource, **result), (
         400 if result["errors"] else 200
     )
+
+
+@employee_bp.route("/bookings/new", methods=["GET", "POST"])
+def book_stateroom():
+    submitted = request.method == "POST"
+    selection = request.form if submitted else request.args
+    raw_group = selection.get("group_id", "")
+    raw_room = selection.get("room_id", "")
+    try:
+        group_id = integer(raw_group) if raw_group else None
+        room_id = integer(raw_room) if raw_room else None
+    except ValueError:
+        raise ChangeError("Choose a valid travel group and stateroom.", 400) from None
+
+    message, status = None, 200
+    if submitted:
+        if group_id is None or room_id is None:
+            raise ChangeError("Choose a travel group and stateroom before confirming.", 400)
+        with data.db_cursor() as cursor:
+            group = one(cursor, "SELECT trip_id FROM rsy_travel_group WHERE group_id = %s", (group_id,))
+            if not group:
+                abort(404)
+            data.lock_portal_group(cursor, group_id)
+            result = create_booking(
+                group_id=group_id, trip_id=group["trip_id"], room_id=room_id, user_id=session["user_id"],
+                expected_total_amount=selection.get("estimate"), actor_role="EMPLOYEE",
+            )
+        if result["success"]:
+            flash("Stateroom reserved. The confirmed price has been saved.", "success")
+            return redirect(url_for(".detail", slug="bookings", record_id=result["booking_id"]), 303)
+        message, status = result["message"], 409
+
+    # Read a new quote after the transaction, including after PRICE_CHANGED.
+    with data.db_cursor() as cursor:
+        groups = services.bookable_groups(cursor)
+        group = next((item for item in groups if item["group_id"] == group_id), None)
+        travelers = data.group_passengers(cursor, group_id) if group else []
+    rooms = data.available_rooms(group) if group else []
+    room = next((item for item in rooms if item["room_id"] == room_id), None)
+    quote = data.estimate(room, travelers) if room and travelers and len(travelers) <= room["bed_count"] else None
+    if group_id and not group and not message:
+        message, status = "Choose an unbooked group with an active customer on a future sailing.", 409
+    if group and room_id and not quote and not message:
+        message, status = "Choose an available stateroom that fits the travelers in this group.", 409
+    return render_template("employee/new_booking.html", slug="bookings", groups=groups, group=group, rooms=rooms,
+                           room=room, quote=quote, message=message), status
 
 
 @employee_bp.get("/<slug>/<int:record_id>")
@@ -219,7 +266,7 @@ def delete_child(trip_id, collection, child_id):
     summary = child["port_name"] if collection == "stops" else f"{child['trip_name']} · Stateroom {child['room_number']}"
     return render_template("employee/confirm.html", slug="trips", title=f"Delete {label}?",
                            action=f"Delete {label}", summary=summary, back=back, message=message,
-                           instruction="A booked stateroom keeps its current rate." if collection == "rates" else None), status
+                           instruction="Rates for booked staterooms cannot be deleted." if collection == "rates" else None), status
 
 
 @employee_bp.route("/bookings/<int:record_id>/cancel", methods=["GET", "POST"])

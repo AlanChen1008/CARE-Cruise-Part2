@@ -44,6 +44,7 @@
                 {% if account.credit %}<div><dt>Credit on record</dt><dd>{{ display(account.credit, 'money') }}</dd></div>{% endif %}
             </dl>
             {% if account.reason %}<p class="context-note">{{ account.reason }}</p>{% endif %}
+            {% if account.payment_closed %}<p class="context-note">{{ account.payment_closed }}</p>{% endif %}
         </section>
     {% endif %}
     {% for section in sections %}

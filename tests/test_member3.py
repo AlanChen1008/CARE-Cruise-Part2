@@ -1,5 +1,6 @@
 """Member 3 tests. Database cases use an opt-in disposable loopback schema."""
 
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from decimal import Decimal
@@ -326,7 +327,11 @@ class Member3DatabaseTest(unittest.TestCase):
         for endpoint in (f"trips/{self.trip}", f"staterooms/{self.room}"):
             self.expect(staff.get(f"/employee/{endpoint}"), 200, "Stateroom reservations" if endpoint.startswith("staterooms") else "Bookings")
         rate = self.fetch("SELECT rate_id FROM rsy_trip_room_rate WHERE room_id = %s", (self.room,))[0]["rate_id"]
-        self.expect(self.post(staff, f"/employee/trips/{self.trip}/rates/{rate}/edit", dict(nightly_price="999")), 409)
+        rate_path = f"/employee/trips/{self.trip}/rates/{rate}"
+        self.expect(self.post(staff, f"{rate_path}/edit", dict(nightly_price="999")), 303)
+        self.expect(self.post(staff, f"{rate_path}/delete"), 409)
+        self.assertEqual(self.fetch("SELECT confirmed_total_amount FROM rsy_booking WHERE group_id = %s", (group,)),
+                         [{"confirmed_total_amount": Decimal("1878.75")}])
         room_form = dict(room_number="201", floor_number="2", room_location="AFT", ship_id=str(self.ship), type_id="2")
         self.expect(self.post(staff, f"/employee/staterooms/{self.room}/edit", room_form), 409)
         self.expect(self.post(staff, f"/employee/bookings/{base.rsplit('/', 1)[1]}/cancel"), 303)
@@ -354,10 +359,13 @@ class Member3DatabaseTest(unittest.TestCase):
             "UPDATE rsy_package SET minimum_age = 20 WHERE package_id = 2",
             "UPDATE rsy_restaurant SET close_time = '06:00' WHERE restaurant_id = 1",
         )
+        version = self.fetch("SELECT VERSION() AS version")[0]["version"]
+        expected_error = 4025 if "MariaDB" in version else 3819
         for statement in probes:
-            with self.subTest(query=statement), self.assertRaises(Error) as caught:
-                self.sql(statement)
-            self.assertEqual(caught.exception.errno, 3819)
+            with self.subTest(query=statement):
+                with self.assertRaises(Error) as caught:
+                    self.sql(statement)
+                self.assertEqual(caught.exception.errno, expected_error)
         with patch("employee.analytics.one", side_effect=Error(msg="Synthetic database error", errno=2013)):
             self.expect(staff.get("/employee/dashboard"), 503, "temporarily unavailable")
 
@@ -572,19 +580,177 @@ class Member3DatabaseTest(unittest.TestCase):
         self.expect(buyer.get(f"{base}/payment"), 200, "multiple staterooms")
         self.expect(self.post(buyer, f"{base}/payment/review", dict(method="Credit Card"), f"{base}/payment"), 409)
 
-    def test_dashboard_revenue_series_match_payment_ledger(self):
+    def test_staff_rate_change_between_confirmation_and_lock_requires_requote(self):
+        from customer.routes import create_booking as shared_booking
+
+        buyer, _ = self.user()
+        staff, _ = self.user(employee=True)
+        group, _ = self.make_group(buyer, (25,))
+        path = f"/customer/trips/{self.trip}/rooms/{self.room}/groups/{group}/review"
+        proposal = self.expect(buyer.get(path), 200, "626.25")
+        old_quote = {"estimate": self.hidden(proposal, "estimate"), "csrf_token": self.hidden(proposal)}
+        rate = self.fetch("SELECT rate_id FROM rsy_trip_room_rate WHERE room_id = %s", (self.room,))[0]["rate_id"]
+        edit_rate = f"/employee/trips/{self.trip}/rates/{rate}/edit"
+        ready, changed = Event(), Event()
+
+        def book_after_rate_change(*args, **kwargs):
+            ready.set()
+            self.assertTrue(changed.wait(5))
+            return shared_booking(*args, **kwargs)
+
+        with patch("customer.routes.create_booking", side_effect=book_after_rate_change), ThreadPoolExecutor(1) as pool:
+            pending = pool.submit(buyer.post, path, data=old_quote)
+            try:
+                self.assertTrue(ready.wait(5))
+                self.expect(self.post(staff, edit_rate, dict(nightly_price="150.25")), 303)
+            finally:
+                changed.set()
+            requote = self.expect(pending.result(timeout=10), 409, "booking price has changed")
+        self.assertEqual(self.hidden(requote, "estimate"), "751.25")
+        self.assertEqual(self.fetch("SELECT booking_id FROM rsy_booking WHERE group_id = %s", (group,)), [])
+        saved = self.expect(self.post(buyer, path, {"estimate": "751.25"}), 303)
+        self.expect(self.post(staff, edit_rate, dict(nightly_price="175.25")), 303)
+        self.expect(buyer.get(saved.location + "/payment"), 200, "$751.25")
+        self.expect(buyer.get(saved.location), 200, "$751.25")
+        self.expect(staff.get("/employee/bookings/" + saved.location.rsplit("/", 1)[-1]), 200, "$751.25")
+        snapshot = self.fetch("""
+            SELECT confirmed_nightly_price, confirmed_total_nights, confirmed_paying_passengers, confirmed_total_amount
+            FROM rsy_booking WHERE group_id = %s
+        """, (group,))[0]
+        self.assertEqual(snapshot, dict(confirmed_nightly_price=Decimal("150.25"), confirmed_total_nights=5,
+                                        confirmed_paying_passengers=1, confirmed_total_amount=Decimal("751.25")))
+
+    def test_employee_booking_uses_actual_staff_identity_and_preserves_owner(self):
+        from transactions import create_booking
+
+        buyer, owner = self.user()
+        stranger, stranger_id = self.user()
+        staff, staff_id = self.user(employee=True)
+        group, _ = self.make_group(buyer, (24, 4))
+        path = "/employee/bookings/new"
+        selection = {"group_id": group, "room_id": self.room}
+        self.expect(buyer.get(path), 403)
+        self.expect(self.post(stranger, path, selection | {"estimate": "626.25"}, "/customer/dashboard"), 403)
+        denied = create_booking(group, self.trip, self.room, stranger_id, "626.25", actor_role="EMPLOYEE")
+        self.assertFalse(denied["success"])
+        self.assertIn("employee account", denied["message"])
+        denied = create_booking(group, self.trip, self.room, stranger_id, "626.25")
+        self.assertFalse(denied["success"])
+        self.assertIn("access denied", denied["message"])
+        self.expect(staff.post(path, data=selection | {"estimate": "626.25"}), 400)
+        quote = self.expect(staff.get(path, query_string=selection), 200)
+        supplied = {"estimate": self.hidden(quote, "estimate"), "csrf_token": self.hidden(quote)}
+        self.assertEqual(supplied["estimate"], "626.25")
+        response = self.expect(staff.post(path, data=selection | supplied | {"user_id": stranger_id}), 303)
+        self.expect(staff.get(response.location), 200, "$626.25")
+        self.expect(buyer.get(response.location.replace("/employee", "/customer")), 200, "$626.25")
+        self.expect(stranger.get(response.location.replace("/employee", "/customer")), 404)
+        booked = self.fetch("""
+            SELECT g.user_id, b.confirmed_total_amount FROM rsy_booking b
+            JOIN rsy_travel_group g ON g.group_id = b.group_id WHERE b.group_id = %s
+        """, (group,))
+        self.assertEqual(booked, [dict(user_id=owner, confirmed_total_amount=Decimal("626.25"))])
+        self.assertNotEqual(owner, staff_id)
+
+    def test_legacy_booking_keeps_null_fare_and_financial_history(self):
+        from procedures import get_customer_bookings
+        from member3_common import ChangeError
+
+        buyer, owner = self.user()
+        staff, _ = self.user(employee=True)
+        group, guests = self.make_group(buyer, (25,))
+        booking_id = self.sql("""
+            INSERT INTO rsy_booking (booking_date, group_id, room_id, trip_id)
+            VALUES (CURRENT_DATE, %s, %s, %s)
+        """, (group, self.room, self.trip))
+        payment_id = self.sql("""
+            INSERT INTO rsy_payment (payment_date, payment_amount, payment_method, group_id)
+            VALUES (CURRENT_DATE, 43.20, 'Bank Transfer', %s)
+        """, (group,))
+        self.sql("""
+            INSERT INTO rsy_package_purchase (purchase_date, total_amount, package_id, passenger_id, trip_id)
+            VALUES (CURRENT_DATE, 40.00, 1, %s, %s)
+        """, (guests[0]["passenger_id"], self.trip))
+        base = f"/customer/bookings/{booking_id}"
+        result = next(row for row in get_customer_bookings(owner) if row["booking_id"] == booking_id)
+        self.assertEqual(result["price_status"], "LEGACY")
+        self.assertIsNone(result["total_price"])
+        for path in ("/customer/bookings", base, base + "/payment"):
+            self.expect(buyer.get(path), 200, "Manual Review Required")
+        self.expect(buyer.get(base + "/payment"), 200, "$43.20")
+        self.expect(buyer.get(base + "/packages"), 200, "$40.00")
+        self.expect(staff.get(f"/employee/payments/{payment_id}"), 200, "Manual Review Required")
+        self.expect(self.post(buyer, base + "/payment/review", {"method": "Credit Card", "amount": "1.00"},
+                              token_path=base + "/payment"), 409, "Manual Review Required")
+        with self.assertRaisesRegex(ChangeError, "Manual Review Required"):
+            services.record_payment(booking_id, owner, "Credit Card", Decimal("1.00"), [])
+        self.assertEqual(self.fetch("SELECT payment_amount FROM rsy_payment WHERE group_id = %s", (group,)),
+                         [{"payment_amount": Decimal("43.20")}])
+
+    def test_departed_sailing_allows_history_and_only_payments_before_the_end(self):
+        from procedures import get_available_rooms
+
+        buyer, _ = self.user()
+        staff, _ = self.user(employee=True)
+        base, group, guests, _ = self.reserve(buyer, (25,))
+        next_group, _ = self.make_group(buyer, (27,))
+        free_room = self.room_for_trip("210", Decimal("120.00"))
+        pending_path = f"/customer/trips/{self.trip}/rooms/{free_room}/groups/{next_group}/review"
+        quote = self.expect(buyer.get(pending_path), 200)
+        booking_form = {"estimate": self.hidden(quote, "estimate"), "csrf_token": self.hidden(quote)}
+        cancel_form = {"csrf_token": self.hidden(buyer.get(base + "/cancel"))}
+        package_form = self.package_form(buyer, base, guests[0]["passenger_id"], 3)
+        payment_form = self.payment_form(buyer, base, amount="10.00")
+
+        self.sql("UPDATE rsy_trip SET start_datetime = CURRENT_TIMESTAMP - INTERVAL 2 MINUTE WHERE trip_id = %s",
+                 (self.trip,))
+        self.assertEqual(get_available_rooms(self.trip), [])
+        self.expect(buyer.post(pending_path, data=booking_form), 409, "already departed")
+        self.expect(self.post(staff, "/employee/bookings/new",
+                              {"group_id": next_group, "room_id": free_room, "estimate": "600.00"}), 409, "already departed")
+        self.expect(buyer.post(base + "/cancel", data=cancel_form), 409, "already departed")
+        self.expect(staff.get(f"/employee/bookings/{base.rsplit('/', 1)[-1]}/cancel"), 409, "already departed")
+        self.expect(buyer.post(base + "/packages", data=package_form), 409, "close at departure")
+        self.expect(buyer.post(base + "/payment", data=payment_form), 303)
+
+        pending_payment = self.payment_form(buyer, base, amount="20.00")
+        self.sql("UPDATE rsy_trip SET end_datetime = CURRENT_TIMESTAMP - INTERVAL 1 SECOND WHERE trip_id = %s",
+                 (self.trip,))
+        self.expect(buyer.post(base + "/payment", data=pending_payment), 409, "Online payments are closed")
+        page = self.expect(buyer.get(base + "/payment"), 200, "$10.00")
+        self.assertNotIn("Review payment", page.get_data(as_text=True))
+        self.expect(buyer.get(base), 200)
+        self.expect(buyer.get("/customer/bookings"), 200, base)
+        self.assertEqual(self.fetch("SELECT payment_amount FROM rsy_payment WHERE group_id = %s", (group,)),
+                         [{"payment_amount": Decimal("10.00")}])
+        self.assertEqual(self.fetch("SELECT booking_id FROM rsy_booking WHERE group_id = %s", (next_group,)), [])
+
+    def test_dashboard_chart_data_matches_ledger(self):
         from employee.analytics import dashboard
 
         buyer, _ = self.user()
-        base, _, _, _ = self.reserve(buyer)
+        base, _, guests, _ = self.reserve(buyer)
+        purchase = self.package_form(buyer, base, guests[0]["passenger_id"], 1)
+        self.expect(buyer.post(f"{base}/packages", data=purchase), 303)
         payment = self.payment_form(buyer, base, "55.55")
         self.expect(buyer.post(f"{base}/payment", data=payment), 303)
-        with data.db_cursor() as cursor:
-            expected = one(cursor, "SELECT COUNT(*) AS count, SUM(payment_amount) AS revenue FROM rsy_payment")
+
+        ledger = self.fetch("SELECT payment_date, payment_method, payment_amount FROM rsy_payment")
+        purchases = self.fetch("""
+            SELECT k.package_name FROM rsy_package k JOIN rsy_package_purchase p ON p.package_id = k.package_id
+        """)
+        monthly = Counter()
+        for row in ledger:
+            monthly[row["payment_date"].strftime("%Y-%m")] += row["payment_amount"]
         context = dashboard()
-        self.assertEqual(context["totals"]["revenue"], expected["revenue"])
-        self.assertEqual(sum(value["value"] for value in context["charts"]["methods"]), expected["count"])
-        self.assertEqual(sum(value["value"] for value in context["charts"]["revenue"]), expected["revenue"])
+        charts = context["charts"]
+        self.assertEqual(context["totals"]["revenue"], sum(row["payment_amount"] for row in ledger))
+        self.assertEqual({item["label"]: item["value"] for item in charts["methods"]},
+                         Counter(row["payment_method"] for row in ledger))
+        self.assertEqual({item["label"]: item["value"] for item in charts["packages"]},
+                         Counter(row["package_name"] for row in purchases))
+        self.assertEqual({item["label"]: item["value"] for item in charts["revenue"]},
+                         dict(sorted(monthly.items())[-12:]))
 
 
 if __name__ == "__main__":

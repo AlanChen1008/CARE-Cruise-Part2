@@ -137,6 +137,18 @@ def list_records(resource, args):
                 filter_options=filter_options, errors=errors)
 
 
+def bookable_groups(cursor):
+    return rows(cursor, """
+        SELECT g.group_id, g.group_number, g.trip_id, t.trip_name, t.ship_id, u.username
+        FROM rsy_travel_group g
+        JOIN rsy_trip t ON t.trip_id = g.trip_id
+        JOIN rsy_user u ON u.user_id = g.user_id AND u.role = 'CUSTOMER' AND u.is_active = TRUE
+        WHERE t.start_datetime > CURRENT_TIMESTAMP
+          AND NOT EXISTS (SELECT 1 FROM rsy_booking b WHERE b.group_id = g.group_id AND b.trip_id = t.trip_id)
+        ORDER BY t.start_datetime, g.group_number, g.group_id
+    """)
+
+
 def get_record(cursor, resource, record_id):
     item = one(cursor, resource.select + f" WHERE e.{resource.key} = %s", (record_id,))
     if not item:

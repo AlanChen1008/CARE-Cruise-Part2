@@ -1,0 +1,56 @@
+{% extends 'employee/base.html' %}
+{% from 'employee/_components.html' import csrf, display %}
+{% block title %}Add booking{% endblock %}
+{% block content %}
+    <a class="back-link" href="{{ url_for('employee.records', slug='bookings') }}">← Bookings</a>
+    <div class="operations-heading"><h1>Add booking</h1></div>
+    <section class="operations-panel operations-form">
+        {% if message %}<p class="alert alert-warning" role="alert">{{ message }}</p>{% endif %}
+        {% if groups %}
+            <form method="get" action="{{ url_for('employee.book_stateroom') }}">
+                <label class="form-label" for="group_id">Travel group</label>
+                <select class="form-select mb-3" name="group_id" id="group_id" required>
+                    <option value="">Select a group</option>
+                    {% for item in groups %}
+                        <option value="{{ item.group_id }}" {% if group and group.group_id == item.group_id %}selected{% endif %}>
+                            {{ item.trip_name }} · Group {{ item.group_number }} · {{ item.username }}
+                        </option>
+                    {% endfor %}
+                </select>
+                <button class="btn btn-outline-primary" type="submit">Show staterooms</button>
+            </form>
+        {% else %}
+            <p class="mb-0">No unbooked travel groups on future sailings.</p>
+        {% endif %}
+        {% if group and rooms %}
+            <hr>
+            <form method="get" action="{{ url_for('employee.book_stateroom') }}">
+                <input type="hidden" name="group_id" value="{{ group.group_id }}">
+                <label class="form-label" for="room_id">Stateroom</label>
+                <select class="form-select mb-3" name="room_id" id="room_id" required>
+                    <option value="">Select a stateroom</option>
+                    {% for item in rooms %}
+                        <option value="{{ item.room_id }}" {% if room and room.room_id == item.room_id %}selected{% endif %}>
+                            {{ item.room_number }} · {{ item.room_type }} · Capacity {{ item.bed_count }}
+                        </option>
+                    {% endfor %}
+                </select>
+                <button class="btn btn-outline-primary" type="submit">Review price</button>
+            </form>
+        {% elif group %}
+            <p class="mt-3 mb-0">No staterooms are available for this sailing.</p>
+        {% endif %}
+        {% if quote %}
+            <hr>
+            <p>Stateroom {{ room.room_number }} · {{ room.total_nights }} nights · {{ quote.paying }} paying travelers</p>
+            <p class="fw-semibold">Estimated stateroom fare {{ display(quote.total, 'money') }}</p>
+            <form method="post" action="{{ url_for('employee.book_stateroom') }}">
+                {{ csrf() }}
+                <input type="hidden" name="group_id" value="{{ group.group_id }}">
+                <input type="hidden" name="room_id" value="{{ room.room_id }}">
+                <input type="hidden" name="estimate" value="{{ '{:.2f}'.format(quote.total) }}">
+                <button class="btn btn-primary" type="submit">Confirm reservation</button>
+            </form>
+        {% endif %}
+    </section>
+{% endblock %}

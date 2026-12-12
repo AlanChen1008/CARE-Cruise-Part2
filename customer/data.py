@@ -34,6 +34,7 @@ def fetch_all(sql, params=()):
 TRIPS = """
     SELECT t.trip_id, t.trip_name, t.ship_id, t.start_datetime,
            t.end_datetime, t.total_nights, sh.ship_name,
+           t.start_datetime > CURRENT_TIMESTAMP AS before_departure,
            origin.port_name AS start_port, destination.port_name AS end_port
     FROM rsy_trip t
     JOIN rsy_ship sh ON sh.ship_id = t.ship_id
@@ -52,6 +53,7 @@ def list_trips(port=None, start=None, end=None, nights=None, featured=False):
     order = " ORDER BY t.start_datetime, t.trip_id"
     if featured:
         filters += """
+            AND t.start_datetime > CURRENT_TIMESTAMP
             AND EXISTS (
                 SELECT 1 FROM rsy_trip_room_rate r
                 JOIN rsy_stateroom s ON s.room_id = r.room_id AND s.ship_id = t.ship_id
@@ -230,7 +232,9 @@ def owned_booking(cursor, booking_id, user_id):
     cursor.execute("""
         SELECT b.booking_id, b.booking_date, b.trip_id, b.group_id, g.group_number,
                t.trip_name, t.start_datetime, t.end_datetime,
-               sh.ship_name, s.room_number, st.type_name AS room_type
+               sh.ship_name, s.room_number, st.type_name AS room_type,
+               b.confirmed_total_amount,
+               CASE WHEN b.confirmed_total_amount IS NULL THEN 'LEGACY' ELSE 'CONFIRMED' END AS price_status
         FROM rsy_booking b
         JOIN rsy_travel_group g ON g.group_id = b.group_id AND g.trip_id = b.trip_id
         JOIN rsy_trip t ON t.trip_id = b.trip_id
@@ -249,6 +253,12 @@ def cancellation_block(cursor, trip_id, group_id, lock=False):
     if group_booking_count(cursor, trip_id, group_id, lock=lock) > 1:
         return "Cancellation requires assistance when the group has multiple staterooms."
     suffix = " FOR UPDATE" if lock else ""
+    cursor.execute("""
+        SELECT start_datetime > CURRENT_TIMESTAMP AS before_departure
+        FROM rsy_trip WHERE trip_id = %s
+    """ + suffix, (trip_id,))
+    if not cursor.fetchone()["before_departure"]:
+        return "This sailing has already departed."
     cursor.execute("""
         SELECT payment_id FROM rsy_payment WHERE group_id = %s LIMIT 1
     """ + suffix, (group_id,))
@@ -276,7 +286,16 @@ def cancel_booking(booking_id, user_id):
         if block:
             raise CustomerConflict(block)
         cursor.execute("""
-            DELETE FROM rsy_booking WHERE booking_id = %s AND group_id = %s AND trip_id = %s
-        """, (booking_id, group_id, trip_id))
+            DELETE FROM rsy_booking
+            WHERE booking_id = %s AND group_id = %s AND trip_id = %s
+              AND EXISTS (
+                  SELECT 1 FROM rsy_trip t
+                  WHERE t.trip_id = %s AND t.start_datetime > CURRENT_TIMESTAMP
+              )
+        """, (booking_id, group_id, trip_id, trip_id))
         if cursor.rowcount != 1:
+            # The departure boundary can pass while this request is waiting.
+            block = cancellation_block(cursor, trip_id, group_id, lock=True)
+            if block:
+                raise CustomerConflict(block)
             abort(404)

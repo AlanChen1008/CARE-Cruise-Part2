@@ -133,6 +133,8 @@ def rooms(trip_id):
 
 
 def choose_room(trip, room_id):
+    if not trip["before_departure"]:
+        raise data.CustomerConflict("This sailing has already departed.")
     room = next((row for row in data.available_rooms(trip) if row["room_id"] == room_id), None)
     if not room:
         raise data.CustomerConflict("This stateroom is unavailable for the selected cruise. Saved travel groups are available under Travel groups.")
@@ -249,11 +251,22 @@ def review_booking(trip_id, room_id, group_id):
             if request.form.get("estimate") != f"{quote['total']:.2f}":
                 error = "The estimate changed. Review the current estimate and confirm again."
             else:
-                result = create_booking(group_id=group_id, trip_id=trip_id, room_id=room_id, user_id=user_id)
+                result = create_booking(
+                    group_id=group_id, trip_id=trip_id, room_id=room_id, user_id=user_id,
+                    expected_total_amount=request.form.get("estimate"),
+                )
                 if result["success"]:
                     flash(f"Stateroom reserved. Booking #{result['booking_id']}.", "success")
                     return redirect(url_for(".booking_detail", booking_id=result["booking_id"]), 303)
                 error = f"{result['message']} Your travel group is still saved."
+                if result.get("code") == "PRICE_CHANGED":
+                    # Reload availability outside this read snapshot before inviting confirmation again.
+                    trip = data.get_trip(trip_id)
+                    room = choose_room(trip, room_id)
+                    quote = data.estimate(room, passengers)
+                    if len(passengers) > room["bed_count"]:
+                        problem = "This group exceeds the updated stateroom capacity."
+                        error = problem
     return render_template("customer/review.html", trip=trip, group=group, room=room,
                            passengers=passengers, quote=quote, error=error, can_confirm=not problem), (
                                409 if submitted and error else 200
