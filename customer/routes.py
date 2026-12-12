@@ -27,6 +27,7 @@ PASSENGER_FIELDS = (
     ("phone", "Phone", 20, False),
 )
 EMAIL = re.compile(r"[^@\s\x00-\x1f\x7f]+@[^@\s\x00-\x1f\x7f]+\.[^@\s\x00-\x1f\x7f]+")
+BOOKING_AMOUNT = re.compile(r"[0-9]{1,10}(?:\.[0-9]{1,2})?")
 
 
 @customer_bp.before_request
@@ -218,12 +219,27 @@ def passenger(trip_id, group_id, passenger_id=None):
                            values=values, errors=errors, fields=PASSENGER_FIELDS), 400 if errors else 200
 
 
+def booking_review_details(cursor, trip_id, room_id, group_id, user_id):
+    trip = data.get_trip(trip_id)
+    group = data.owned_group(cursor, trip_id, group_id, user_id)
+    passengers = data.group_passengers(cursor, group_id)
+    room = choose_room(trip, room_id)
+    problem = None
+    if data.group_booking_count(cursor, trip_id, group_id):
+        problem = "Use an unbooked travel group. Additional rooms for this group require assistance."
+    elif not passengers:
+        problem = "Add at least one traveler to this group."
+    elif len(passengers) > room["bed_count"]:
+        problem = "This group exceeds the stateroom capacity. Choose a larger stateroom."
+    return dict(trip=trip, group=group, room=room, passengers=passengers,
+                quote=data.estimate(room, passengers)), problem
+
+
 @customer_bp.route("/trips/<int:trip_id>/rooms/<int:room_id>/groups/<int:group_id>/review",
                    methods=["GET", "POST"])
 def review_booking(trip_id, room_id, group_id):
     user_id = session["user_id"]
     submitted = request.method == "POST"
-    trip = data.get_trip(trip_id)
     if submitted:
         # Authorize before contending for the group lock, then read a fresh snapshot.
         with data.db_cursor() as cursor:
@@ -231,33 +247,28 @@ def review_booking(trip_id, room_id, group_id):
     with data.db_cursor() as cursor:
         if submitted:
             data.lock_portal_group(cursor, group_id)
-        group = data.owned_group(cursor, trip_id, group_id, user_id)
-        passengers = data.group_passengers(cursor, group_id)
-        booked = data.group_booking_count(cursor, trip_id, group_id)
-        room = choose_room(trip, room_id)
-        quote = data.estimate(room, passengers)
-        problem = None
-        if booked:
-            problem = "Use an unbooked travel group. Additional rooms for this group require assistance."
-        elif not passengers:
-            problem = "Add at least one traveler to this group."
-        elif len(passengers) > room["bed_count"]:
-            problem = "This group exceeds the stateroom capacity. Choose a larger stateroom."
+        details, problem = booking_review_details(cursor, trip_id, room_id, group_id, user_id)
         error = problem
+        status = 409 if submitted and problem else 200
         if submitted and not problem:
-            # The echo detects a changed quote. Calculation always uses stored data.
-            if request.form.get("estimate") != f"{quote['total']:.2f}":
-                error = "The estimate changed. Review the current estimate and confirm again."
+            estimate = request.form.get("estimate", "")
+            if not BOOKING_AMOUNT.fullmatch(estimate):
+                error, status = "The submitted estimate is invalid. Review the fare and confirm again.", 400
             else:
-                result = create_booking(group_id=group_id, trip_id=trip_id, room_id=room_id, user_id=user_id)
+                result = create_booking(group_id=group_id, trip_id=trip_id, room_id=room_id,
+                                        user_id=user_id, expected_total_amount=estimate)
                 if result["success"]:
                     flash(f"Stateroom reserved. Booking #{result['booking_id']}.", "success")
                     return redirect(url_for(".booking_detail", booking_id=result["booking_id"]), 303)
+                status = 409
                 error = f"{result['message']} Your travel group is still saved."
-    return render_template("customer/review.html", trip=trip, group=group, room=room,
-                           passengers=passengers, quote=quote, error=error, can_confirm=not problem), (
-                               409 if submitted and error else 200
-                           )
+                if result.get("code") == "PRICE_CHANGED":
+                    # Start a fresh read snapshot while the group lock is still held.
+                    with data.db_cursor() as fresh:
+                        details, problem = booking_review_details(fresh, trip_id, room_id, group_id, user_id)
+                    if problem:
+                        error = f"{error} {problem}"
+    return render_template("customer/review.html", **details, error=error, can_confirm=not problem), status
 
 
 @customer_bp.get("/bookings")

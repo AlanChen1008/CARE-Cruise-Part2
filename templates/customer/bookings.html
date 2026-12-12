@@ -10,6 +10,11 @@
                         <p class="trip-meta">Booking #{{ booking.booking_id }} · {{ booking.start_datetime.strftime('%b %d, %Y') }}</p>
                         <h2 class="h5">{{ booking.trip_name }}</h2>
                         <p>{{ booking.ship_name }}<br>{{ booking.room_type }} · Stateroom {{ booking.room_number }}</p>
+                        {% if booking.price_status == 'CONFIRMED' and booking.total_price is not none %}
+                            <p>Confirmed stateroom fare <strong>USD {{ '{:,.2f}'.format(booking.total_price) }}</strong></p>
+                        {% else %}
+                            <p class="text-body-secondary">Historical fare requires manual verification.</p>
+                        {% endif %}
                         <a class="btn btn-outline-primary" href="{{ url_for('customer.booking_detail', booking_id=booking.booking_id) }}">Open booking <span class="visually-hidden">{{ booking.booking_id }}</span></a>
                     </div>
                 </section>

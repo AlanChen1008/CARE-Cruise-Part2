@@ -17,7 +17,7 @@
             <dt class="col-sm-5">Estimated stateroom fare</dt>
             <dd class="col-sm-7"><strong>USD {{ '{:,.2f}'.format(quote.total) }}</strong></dd>
         </dl>
-        <p class="text-body-secondary">Children under 5 stay free and count toward stateroom capacity. Payment and packages are pending integration.</p>
+        <p class="text-body-secondary">Children under 5 stay free and count toward stateroom capacity. After booking, open the reservation to view packages and payment options.</p>
         {% if can_confirm %}
             <form method="post">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

@@ -16,6 +16,12 @@
                     <dd class="col-sm-8">{{ booking.booking_date.strftime('%b %d, %Y') }}</dd>
                     <dt class="col-sm-4">Group {{ booking.group_number }}</dt>
                     <dd class="col-sm-8">{{ passengers|length }} saved travelers</dd>
+                    <dt class="col-sm-4">Confirmed stateroom fare</dt>
+                    {% if booking.price_status == 'CONFIRMED' and booking.total_price is not none %}
+                        <dd class="col-sm-8">USD {{ '{:,.2f}'.format(booking.total_price) }}</dd>
+                    {% else %}
+                        <dd class="col-sm-8 text-body-secondary">Historical fare requires manual verification.</dd>
+                    {% endif %}
                 </dl>
                 <a class="btn btn-primary" href="{{ url_for('customer.group_detail', trip_id=booking.trip_id, group_id=booking.group_id) }}">Manage travelers</a>
                 {% if block %}

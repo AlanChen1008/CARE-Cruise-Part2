@@ -2,6 +2,7 @@
 import time
 
 from datetime import date
+from decimal import Decimal, InvalidOperation
 from mysql.connector import Error, IntegrityError
 from db import get_db_connection
 
@@ -10,9 +11,36 @@ class BookingError(Exception):
     pass
 
 
-def create_booking(group_id, trip_id, room_id, user_id):
+def create_booking(
+    group_id,
+    trip_id,
+    room_id,
+    user_id,
+    expected_total_amount
+):
 
     MAX_RETRIES = 3
+    MAX_TOTAL = Decimal("9999999999.99")
+
+    # Validate the submitted quote
+    try:
+        expected_total = Decimal(str(expected_total_amount))
+
+        if (
+            not expected_total.is_finite()
+            or expected_total < 0
+            or expected_total > MAX_TOTAL
+            or expected_total != expected_total.quantize(
+                Decimal("0.01")
+            )
+        ):
+            raise ValueError
+
+    except (InvalidOperation, ValueError, TypeError):
+        return {
+            "success": False,
+            "message": "Invalid booking quote."
+        }
 
     for attempt in range(MAX_RETRIES):
 
@@ -22,7 +50,7 @@ def create_booking(group_id, trip_id, room_id, user_id):
         try:
             connection.start_transaction()
 
-            # 1. Validate the customer account
+            # 1. Validate customer account
             cursor.execute(
                 """
                 SELECT user_id
@@ -40,16 +68,23 @@ def create_booking(group_id, trip_id, room_id, user_id):
                     "Invalid or inactive customer account."
                 )
 
-            # 2. Lock the requested trip-room rate
+            # 2. Lock rate, trip and room information
             cursor.execute(
                 """
-                SELECT r.rate_id, r.nightly_price
+                SELECT
+                    r.rate_id,
+                    r.nightly_price,
+                    t.total_nights,
+                    t.start_datetime,
+                    st.bed_count
                 FROM rsy_trip_room_rate r
                 JOIN rsy_trip t
                     ON r.trip_id = t.trip_id
                 JOIN rsy_stateroom s
                     ON r.room_id = s.room_id
                    AND s.ship_id = t.ship_id
+                JOIN rsy_stateroom_type st
+                    ON s.type_id = st.type_id
                 WHERE r.trip_id = %s
                   AND r.room_id = %s
                 FOR UPDATE
@@ -64,7 +99,27 @@ def create_booking(group_id, trip_id, room_id, user_id):
                     "Invalid trip or room."
                 )
 
-            # 3. Validate travel group ownership
+            # 3. Validate departure time
+            cursor.execute(
+                """
+                SELECT
+                    start_datetime > CURRENT_TIMESTAMP
+                    AS before_departure
+                FROM rsy_trip
+                WHERE trip_id = %s
+                FOR UPDATE
+                """,
+                (trip_id,)
+            )
+
+            trip = cursor.fetchone()
+
+            if not trip or not trip["before_departure"]:
+                raise BookingError(
+                    "This trip has already departed."
+                )
+
+            # 4. Validate travel group ownership
             cursor.execute(
                 """
                 SELECT group_id
@@ -77,14 +132,36 @@ def create_booking(group_id, trip_id, room_id, user_id):
                 (group_id, trip_id, user_id)
             )
 
-            group = cursor.fetchone()
-
-            if not group:
+            if not cursor.fetchone():
                 raise BookingError(
                     "Invalid travel group or access denied."
                 )
 
-            # 4. Check existing bookings
+            # 5. Lock passenger records
+            cursor.execute(
+                """
+                SELECT passenger_id, age
+                FROM rsy_passenger
+                WHERE group_id = %s
+                ORDER BY passenger_id
+                FOR UPDATE
+                """,
+                (group_id,)
+            )
+
+            passengers = cursor.fetchall()
+
+            if not passengers:
+                raise BookingError(
+                    "Add at least one traveler to this group."
+                )
+
+            if len(passengers) > room["bed_count"]:
+                raise BookingError(
+                    "This group exceeds the stateroom capacity."
+                )
+
+            # 6. Check whether the room is already booked
             cursor.execute(
                 """
                 SELECT booking_id
@@ -101,18 +178,91 @@ def create_booking(group_id, trip_id, room_id, user_id):
                     "This room is already booked."
                 )
 
-            # 5. Insert booking
+            # 7. Prevent additional self-service group bookings
             cursor.execute(
                 """
-                INSERT INTO rsy_booking
-                (booking_date, group_id, room_id, trip_id)
-                VALUES (%s, %s, %s, %s)
+                SELECT booking_id
+                FROM rsy_booking
+                WHERE group_id = %s
+                  AND trip_id = %s
+                FOR UPDATE
+                """,
+                (group_id, trip_id)
+            )
+
+            if cursor.fetchall():
+                raise BookingError(
+                    "This travel group already has a booking."
+                )
+
+            # 8. Calculate authoritative booking price
+            nightly_price = Decimal(room["nightly_price"])
+            total_nights = room["total_nights"]
+
+            if nightly_price <= 0 or total_nights < 1:
+                raise BookingError(
+                    "Invalid room rate or trip duration."
+                )
+
+            paying_passengers = sum(
+                passenger["age"] >= 5
+                for passenger in passengers
+            )
+
+            confirmed_total = (
+                nightly_price
+                * total_nights
+                * paying_passengers
+            ).quantize(Decimal("0.01"))
+
+            if confirmed_total > MAX_TOTAL:
+                raise BookingError(
+                    "Booking amount exceeds the supported limit."
+                )
+
+            # 9. Reject stale customer quotes
+            if confirmed_total != expected_total:
+
+                connection.rollback()
+
+                return {
+                    "success": False,
+                    "code": "PRICE_CHANGED",
+                    "expected_total_amount": str(expected_total),
+                    "current_total_amount": str(confirmed_total),
+                    "message": (
+                        "The booking price has changed. "
+                        "Please review and confirm the new price."
+                    )
+                }
+
+            # 10. Save booking and confirmed price snapshot
+            cursor.execute(
+                """
+                INSERT INTO rsy_booking (
+                    booking_date,
+                    group_id,
+                    room_id,
+                    trip_id,
+                    confirmed_nightly_price,
+                    confirmed_total_nights,
+                    confirmed_paying_passengers,
+                    confirmed_total_amount
+                )
+                VALUES (
+                    %s, %s, %s, %s,
+                    %s, %s, %s, %s
+                )
                 """,
                 (
                     date.today(),
                     group_id,
                     room_id,
-                    trip_id
+                    trip_id,
+                    nightly_price,
+                    total_nights,
+                    paying_passengers,
+                    confirmed_total
                 )
             )
 
@@ -123,6 +273,10 @@ def create_booking(group_id, trip_id, room_id, user_id):
             return {
                 "success": True,
                 "booking_id": booking_id,
+                "confirmed_nightly_price": str(nightly_price),
+                "confirmed_total_nights": total_nights,
+                "confirmed_paying_passengers": paying_passengers,
+                "confirmed_total_amount": str(confirmed_total),
                 "message": "Booking created successfully."
             }
 
@@ -159,8 +313,10 @@ def create_booking(group_id, trip_id, room_id, user_id):
 
                 return {
                     "success": False,
-                    "message":
-                        "Booking system is busy. Please retry."
+                    "message": (
+                        "Booking system is busy. "
+                        "Please retry."
+                    )
                 }
 
             raise

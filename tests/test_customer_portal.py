@@ -1,6 +1,7 @@
 """Customer HTTP and data checks for the isolated local fixture database."""
 
 from concurrent.futures import ThreadPoolExecutor
+from decimal import Decimal
 from pathlib import Path
 import os
 import re
@@ -20,10 +21,10 @@ CONFIG = dotenv_values(Path(__file__).resolve().parents[1] / ".env")
 class CustomerPortalTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        for name, expected in (("DB_HOST", "127.0.0.1"), ("DB_PORT", "33367"),
-                               ("DB_NAME", "care_customer_dev"), ("DB_USER", "care_portal")):
-            if os.environ.get(name, CONFIG.get(name)) != expected:
-                raise RuntimeError("Customer tests require the isolated fixtures described in docs/customer_portal.md.")
+        host = os.environ.get("DB_HOST", CONFIG.get("DB_HOST"))
+        database = os.environ.get("DB_NAME", CONFIG.get("DB_NAME", ""))
+        if host != "127.0.0.1" or not (database or "").endswith("_M3_TEST"):
+            raise RuntimeError("Use a dedicated loopback schema ending in _M3_TEST.")
         from app import app
         from customer import data
         from procedures import get_available_rooms
@@ -32,8 +33,9 @@ class CustomerPortalTest(unittest.TestCase):
         cls.data = data
         expected_path = Path(__file__).resolve().parents[1] / "instance" / "care-db-path"
         expected_root = Path(expected_path.read_text().strip()).resolve()
-        server = data.fetch_all("SELECT @@datadir AS data_directory")[0]
-        if Path(server["data_directory"]).resolve() != expected_root:
+        server = data.fetch_all("SELECT @@datadir AS data_directory, DATABASE() AS schema_name")[0]
+        if (Path(server["data_directory"]).resolve() != expected_root
+                or server["schema_name"].casefold() != database.casefold()):
             raise RuntimeError("Fixture data directory does not match the running server.")
         cls.rooms = {trip: get_available_rooms(trip)[0]["room_id"] for trip in (4, 5)}
 
@@ -171,7 +173,7 @@ class CustomerPortalTest(unittest.TestCase):
         self.assertEqual(self.post(client, path, self.guest_form("<b>Avery</b>", "6")).status_code, 303)
         stale = self.post(client, review, dict(estimate=initial_estimate))
         self.assertEqual(stale.status_code, 409)
-        self.assertIn(b"The estimate changed", stale.data)
+        self.assertIn(b"The booking price has changed", stale.data)
         self.assertEqual(self.hidden(stale, "estimate"), "2000.00")
         self.assertEqual(self.post(client, path, self.guest_form("<b>Avery</b>", "4")).status_code, 303)
         self.assertEqual(len(self.data.fetch_all("SELECT * FROM rsy_booking WHERE group_id = %s", (group_id,))), 0)
@@ -185,6 +187,143 @@ class CustomerPortalTest(unittest.TestCase):
         self.assertIn(b"Voyage 4", bookings.data)
         self.assertIn(b"Voyage 5", bookings.data)
         self.assertIn("no-store", bookings.headers["Cache-Control"])
+
+    def test_price_change_during_confirmation_requires_new_approval(self):
+        from customer.routes import create_booking
+
+        client, _, _ = self.account()
+        employee, _, _ = self.account(employee=True)
+        group = self.group(client)
+        group_id = int(group.rsplit("/", 1)[1])
+        self.add_guest(client, group, "Casey", "5")
+        self.add_guest(client, group, "Riley", "4")
+        review = self.review(group)
+        original_estimate = self.hidden(client.get(review), "estimate")
+        self.assertEqual(original_estimate, "1000.00")
+        rate = self.data.fetch_all("""
+            SELECT rate_id, nightly_price FROM rsy_trip_room_rate
+            WHERE trip_id = 4 AND room_id = %s
+        """, (self.rooms[4],))[0]
+
+        def set_test_rate(amount):
+            with self.data.db_cursor(write=True) as cursor:
+                cursor.execute("UPDATE rsy_trip_room_rate SET nightly_price = %s WHERE rate_id = %s",
+                               (amount, rate["rate_id"]))
+
+        self.addCleanup(set_test_rate, rate["nightly_price"])
+        for invalid in ("", "-1", "1e3", "NaN", "1000.001", "10000000000"):
+            with self.subTest(estimate=invalid):
+                rejected = self.post(client, review, dict(estimate=invalid))
+                self.assertEqual(rejected.status_code, 400)
+
+        def commit_after_employee_change(**kwargs):
+            self.assertEqual(kwargs["expected_total_amount"], original_estimate)
+            edit = f"/employee/trips/4/rates/{rate['rate_id']}/edit"
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                changed = pool.submit(self.post, employee, edit, dict(nightly_price="225.25")).result(timeout=10)
+            self.assertEqual(changed.status_code, 303)
+            return create_booking(**kwargs)
+
+        with patch("customer.routes.create_booking", side_effect=commit_after_employee_change) as call:
+            response = self.post(client, review, dict(estimate=original_estimate))
+            call.assert_called_once()
+        self.assertEqual(response.status_code, 409)
+        self.assertIn(b"The booking price has changed", response.data)
+        self.assertIn(b"USD 1,126.25", response.data)
+        self.assertEqual(self.hidden(response, "estimate"), "1126.25")
+        snapshots = """
+            SELECT confirmed_nightly_price, confirmed_total_nights, confirmed_paying_passengers, confirmed_total_amount
+            FROM rsy_booking WHERE group_id = %s
+        """
+        self.assertEqual(self.data.fetch_all(snapshots, (group_id,)), [])
+        resubmitted = client.post(review, data=dict(estimate=self.hidden(response, "estimate"),
+                                                    csrf_token=self.hidden(response)))
+        self.assertEqual(resubmitted.status_code, 303)
+        confirmed = {
+            "confirmed_nightly_price": Decimal("225.25"),
+            "confirmed_total_nights": 5,
+            "confirmed_paying_passengers": 1,
+            "confirmed_total_amount": Decimal("1126.25"),
+        }
+        self.assertEqual(self.data.fetch_all(snapshots, (group_id,)), [confirmed])
+
+        # Simulate a subsequent rate change outside the employee guard.
+        set_test_rate(Decimal("250.00"))
+        self.assertEqual(self.data.fetch_all(snapshots, (group_id,)), [confirmed])
+        for page in ("/customer/bookings", resubmitted.location):
+            history = client.get(page)
+            self.assertIn(b"USD 1,126.25", history.data)
+            self.assertNotIn(b"USD 1,250.00", history.data)
+
+    def test_legacy_booking_displays_no_amount_and_confirmed_zero_is_distinct(self):
+        client, _, _ = self.account()
+        group_id = int(self.group(client).rsplit("/", 1)[1])
+        with self.data.db_cursor(write=True) as cursor:
+            cursor.execute("""
+                INSERT INTO rsy_booking (booking_date, group_id, trip_id, room_id)
+                VALUES (CURRENT_DATE, %s, 4, %s)
+            """, (group_id, self.rooms[4]))
+            booking_id = cursor.lastrowid
+        for page in ("/customer/bookings", f"/customer/bookings/{booking_id}"):
+            response = client.get(page)
+            self.assertEqual(response.status_code, 200)
+            self.assertIn(b"Historical fare requires manual verification.", response.data)
+            self.assertNotIn(b"USD 0.00", response.data)
+            self.assertNotIn(b"USD 1,000.00", response.data)
+        free_group = self.group(client, trip=5)
+        self.add_guest(client, free_group, "Riley", "4")
+        free_booking = self.reserve(client, free_group, trip=5)
+        response = client.get(free_booking)
+        self.assertIn(b"USD 0.00", response.data)
+        self.assertNotIn(b"Historical fare requires manual verification.", response.data)
+
+    def test_departure_blocks_writes_but_retains_booking_history(self):
+        from procedures import get_available_rooms
+        from transactions import create_booking
+
+        client, user_id, _ = self.account()
+        group = self.group(client)
+        self.add_guest(client, group)
+        booking = self.reserve(client, group)
+        cancel = f"{booking}/cancel"
+        token = self.hidden(client.get(cancel))
+        original = self.data.fetch_all("""
+            SELECT trip_id, start_datetime FROM rsy_trip WHERE trip_id IN (4, 5)
+        """)
+
+        def restore_dates():
+            with self.data.db_cursor(write=True) as cursor:
+                cursor.executemany("UPDATE rsy_trip SET start_datetime = %s WHERE trip_id = %s",
+                                   [(trip["start_datetime"], trip["trip_id"]) for trip in original])
+
+        self.addCleanup(restore_dates)
+        other_group = self.group(client, trip=5)
+        self.add_guest(client, other_group)
+        other_review = self.review(other_group, trip=5)
+        review_page = client.get(other_review)
+        group_lock = self.data.lock_portal_group
+
+        def depart_before_lock(cursor, group_id):
+            with self.data.db_cursor(write=True) as update:
+                update.execute("""
+                    UPDATE rsy_trip SET start_datetime = CURRENT_TIMESTAMP - INTERVAL 1 DAY
+                    WHERE trip_id IN (4, 5)
+                """)
+            return group_lock(cursor, group_id)
+
+        with patch.object(self.data, "lock_portal_group", side_effect=depart_before_lock):
+            rejected = client.post(cancel, data=dict(csrf_token=token))
+        self.assertEqual(rejected.status_code, 409)
+        self.assertIn(b"already departed", rejected.data)
+        self.assertIn(b"already departed", client.get(booking).data)
+        self.assertIn(b"Voyage 4", client.get("/customer/bookings").data)
+        self.assertEqual(get_available_rooms(5), [])
+        self.assertEqual(client.post(other_review, data=dict(csrf_token=self.hidden(review_page),
+                                                           estimate=self.hidden(review_page, "estimate"))).status_code, 409)
+        outcome = create_booking(int(other_group.rsplit("/", 1)[1]), 5, self.rooms[5], user_id,
+                                 self.hidden(review_page, "estimate"))
+        self.assertFalse(outcome["success"])
+        self.assertIn("already departed", outcome["message"])
 
     def test_child_under_five_counts_toward_capacity(self):
         client, _, _ = self.account()

@@ -13,7 +13,11 @@
                 <strong>Arrives at {{ trip.end_port }}</strong><br>{{ trip.end_datetime.strftime('%b %d, %Y at %H:%M') }}
             </div>
         </div>
-        <a class="btn btn-light" href="{{ url_for('customer.rooms', trip_id=trip.trip_id) }}">See available staterooms</a>
+        {% if trip.before_departure %}
+            <a class="btn btn-light" href="{{ url_for('customer.rooms', trip_id=trip.trip_id) }}">See available staterooms</a>
+        {% else %}
+            <p class="mb-0">This sailing has already departed.</p>
+        {% endif %}
     </section>
     <section class="portal-panel mt-4">
         <h2 class="h4">Itinerary</h2>

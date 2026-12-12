@@ -34,6 +34,7 @@ def fetch_all(sql, params=()):
 TRIPS = """
     SELECT t.trip_id, t.trip_name, t.ship_id, t.start_datetime,
            t.end_datetime, t.total_nights, sh.ship_name,
+           t.start_datetime > CURRENT_TIMESTAMP AS before_departure,
            origin.port_name AS start_port, destination.port_name AS end_port
     FROM rsy_trip t
     JOIN rsy_ship sh ON sh.ship_id = t.ship_id
@@ -52,6 +53,7 @@ def list_trips(port=None, start=None, end=None, nights=None, featured=False):
     order = " ORDER BY t.start_datetime, t.trip_id"
     if featured:
         filters += """
+            AND t.start_datetime > CURRENT_TIMESTAMP
             AND EXISTS (
                 SELECT 1 FROM rsy_trip_room_rate r
                 JOIN rsy_stateroom s ON s.room_id = r.room_id AND s.ship_id = t.ship_id
@@ -230,7 +232,13 @@ def owned_booking(cursor, booking_id, user_id):
     cursor.execute("""
         SELECT b.booking_id, b.booking_date, b.trip_id, b.group_id, g.group_number,
                t.trip_name, t.start_datetime, t.end_datetime,
-               sh.ship_name, s.room_number, st.type_name AS room_type
+               sh.ship_name, s.room_number, st.type_name AS room_type,
+               b.confirmed_nightly_price AS nightly_price,
+               b.confirmed_total_nights AS total_nights,
+               b.confirmed_paying_passengers AS paying_passengers,
+               b.confirmed_total_amount AS total_price,
+               CASE WHEN b.confirmed_total_amount IS NULL THEN 'LEGACY'
+                    ELSE 'CONFIRMED' END AS price_status
         FROM rsy_booking b
         JOIN rsy_travel_group g ON g.group_id = b.group_id AND g.trip_id = b.trip_id
         JOIN rsy_trip t ON t.trip_id = b.trip_id
@@ -245,7 +253,19 @@ def owned_booking(cursor, booking_id, user_id):
     return booking
 
 
+def trip_before_departure(cursor, trip_id, lock=False):
+    sql = "SELECT start_datetime > CURRENT_TIMESTAMP AS before_departure FROM rsy_trip WHERE trip_id = %s"
+    cursor.execute(sql + (" FOR UPDATE" if lock else ""), (trip_id,))
+    trip = cursor.fetchone()
+    return trip and trip["before_departure"]
+
+
+DEPARTED_MESSAGE = "This sailing has already departed."
+
+
 def cancellation_block(cursor, trip_id, group_id, lock=False):
+    if not trip_before_departure(cursor, trip_id, lock=lock):
+        return DEPARTED_MESSAGE
     if group_booking_count(cursor, trip_id, group_id, lock=lock) > 1:
         return "Cancellation requires assistance when the group has multiple staterooms."
     suffix = " FOR UPDATE" if lock else ""
@@ -269,14 +289,23 @@ def cancel_booking(booking_id, user_id):
         booking = owned_booking(cursor, booking_id, user_id)
         trip_id, group_id = booking["trip_id"], booking["group_id"]
         lock_portal_group(cursor, group_id)
+        # Take the trip lock before the group, as the shared booking transaction does.
+        if not trip_before_departure(cursor, trip_id, lock=True):
+            raise CustomerConflict(DEPARTED_MESSAGE)
         owned_group(cursor, trip_id, group_id, user_id, lock=True)
         # Lock both FK parents before checking group payments and passenger purchases.
         group_passengers(cursor, group_id, lock=True)
         block = cancellation_block(cursor, trip_id, group_id, lock=True)
         if block:
             raise CustomerConflict(block)
+        # Recheck the clock in the delete in case departure passed while acquiring locks.
         cursor.execute("""
-            DELETE FROM rsy_booking WHERE booking_id = %s AND group_id = %s AND trip_id = %s
+            DELETE b FROM rsy_booking b
+            JOIN rsy_trip t ON t.trip_id = b.trip_id
+            WHERE b.booking_id = %s AND b.group_id = %s AND b.trip_id = %s
+              AND t.start_datetime > CURRENT_TIMESTAMP
         """, (booking_id, group_id, trip_id))
         if cursor.rowcount != 1:
+            if not trip_before_departure(cursor, trip_id, lock=True):
+                raise CustomerConflict(DEPARTED_MESSAGE)
             abort(404)
