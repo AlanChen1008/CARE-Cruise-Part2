@@ -134,7 +134,7 @@ with patch(
     assert "start_datetime > CURRENT_TIMESTAMP" in insert_sql
     assert insert_values[-1] == 1
 
-    assert insert_values[4:8] == (
+    assert insert_values[3:7] == (
         Decimal("125.25"),
         5,
         1,

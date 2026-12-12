@@ -174,6 +174,7 @@ END $$
 
 -- =====================================================
 -- Procedure 4: Get Trip Summary
+-- Departed trips have zero available rooms.
 -- =====================================================
 
 CREATE PROCEDURE sp_get_trip_summary(
@@ -203,6 +204,8 @@ BEGIN
                AND s.ship_id = t.ship_id
 
             WHERE r.trip_id = t.trip_id
+
+            AND t.start_datetime > CURRENT_TIMESTAMP
 
             AND NOT EXISTS (
                 SELECT 1
@@ -243,11 +246,3 @@ BEGIN
     WHERE t.trip_id = p_trip_id;
 
 END $$
-
-
-DELIMITER ;
-
-
--- =====================================================
--- End of Stored Procedures
--- =====================================================

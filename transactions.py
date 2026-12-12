@@ -1,7 +1,6 @@
 
 import time
 
-from datetime import date
 from decimal import Decimal, InvalidOperation
 from mysql.connector import Error, IntegrityError
 from db import get_db_connection
@@ -242,6 +241,7 @@ def create_booking(
                     )
                 }
 
+
             # 10. Save booking and confirmed price snapshot
             cursor.execute(
                 """
@@ -255,12 +255,11 @@ def create_booking(
                     confirmed_paying_passengers,
                     confirmed_total_amount
                 )
-                SELECT %s, %s, %s, %s, %s, %s, %s, %s
+                SELECT CURRENT_DATE, %s, %s, %s, %s, %s, %s, %s
                 FROM rsy_trip
                 WHERE trip_id = %s AND start_datetime > CURRENT_TIMESTAMP
                 """,
                 (
-                    date.today(),
                     group_id,
                     room_id,
                     trip_id,
@@ -277,6 +276,7 @@ def create_booking(
             booking_id = cursor.lastrowid
 
             connection.commit()
+
 
             return {
                 "success": True,

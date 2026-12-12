@@ -12,7 +12,7 @@ def dashboard():
                 (SELECT COUNT(*) FROM rsy_trip) AS trips,
                 (SELECT COUNT(*) FROM rsy_passenger) AS passengers,
                 (SELECT COUNT(*) FROM rsy_booking) AS bookings,
-                (SELECT COUNT(*) FROM rsy_trip WHERE start_datetime >= CURRENT_TIMESTAMP) AS upcoming,
+                (SELECT COUNT(*) FROM rsy_trip WHERE start_datetime > CURRENT_TIMESTAMP) AS upcoming,
                 (SELECT COUNT(*) FROM rsy_package_purchase) AS purchases,
                 (SELECT COALESCE(SUM(payment_amount), 0) FROM rsy_payment) AS revenue
         """)
@@ -21,7 +21,7 @@ def dashboard():
             FROM rsy_trip t
             JOIN rsy_ship s ON s.ship_id = t.ship_id
             JOIN rsy_port p ON p.port_id = t.start_port_id
-            WHERE t.start_datetime >= CURRENT_TIMESTAMP
+            WHERE t.start_datetime > CURRENT_TIMESTAMP
             ORDER BY t.start_datetime, t.trip_id LIMIT 5
         """)
         bookings = rows(cursor, """
