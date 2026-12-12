@@ -4,7 +4,9 @@
     <a class="back-link" href="{{ url_for('customer.trip_detail', trip_id=trip.trip_id) }}">← Cruise details</a>
     <h1>Available staterooms</h1>
     <p class="text-body-secondary">{{ trip.trip_name }} · {{ trip.total_nights }} nights</p>
-    {% if rooms %}
+    {% if not trip.before_departure %}
+        <p class="portal-panel">This sailing has already departed.</p>
+    {% elif rooms %}
         <div class="row g-3">
             {% for room in rooms %}
                 <section class="col-md-6 col-xl-4">
