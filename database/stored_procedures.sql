@@ -17,6 +17,7 @@ DELIMITER $$
 
 -- =====================================================
 -- Procedure 1: Get Available Rooms
+-- Only return rooms for trips that have not departed.
 -- =====================================================
 
 CREATE PROCEDURE sp_get_available_rooms(
@@ -51,6 +52,9 @@ BEGIN
         ON s.type_id = st.type_id
 
     WHERE r.trip_id = p_trip_id
+
+    -- Prevent reservations for departed trips
+    AND t.start_datetime > CURRENT_TIMESTAMP
 
     AND NOT EXISTS (
         SELECT 1
@@ -104,7 +108,7 @@ END $$
 
 -- =====================================================
 -- Procedure 3: Get Customer Bookings
--- Updated to support multiple travel groups per user.
+-- Uses confirmed booking price snapshots.
 -- =====================================================
 
 CREATE PROCEDURE sp_get_customer_bookings(
@@ -124,10 +128,19 @@ BEGIN
         s.room_number,
         st.type_name AS room_type,
         g.group_id,
-        r.nightly_price,
-        ROUND(
-            r.nightly_price * t.total_nights, 2
-        ) AS total_price
+
+        -- Confirmed booking price snapshot
+        b.confirmed_nightly_price AS nightly_price,
+        b.confirmed_total_nights AS total_nights,
+        b.confirmed_paying_passengers AS paying_passengers,
+        b.confirmed_total_amount AS total_price,
+
+        -- Identify legacy bookings
+        CASE
+            WHEN b.confirmed_total_amount IS NULL
+            THEN 'LEGACY'
+            ELSE 'CONFIRMED'
+        END AS price_status
 
     FROM rsy_user u
 
@@ -150,10 +163,6 @@ BEGIN
     JOIN rsy_stateroom_type st
         ON s.type_id = st.type_id
 
-    LEFT JOIN rsy_trip_room_rate r
-        ON b.trip_id = r.trip_id
-       AND b.room_id = r.room_id
-
     WHERE u.user_id = p_user_id
       AND u.role = 'CUSTOMER'
       AND u.is_active = TRUE
@@ -161,7 +170,6 @@ BEGIN
     ORDER BY b.booking_date DESC, b.booking_id;
 
 END $$
-
 
 
 -- =====================================================
