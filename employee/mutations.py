@@ -222,10 +222,17 @@ def validate_rate(cursor, trip, room_id, nightly_price):
     room = lock_row(cursor, "rsy_stateroom", "room_id", room_id)
     if room["ship_id"] != trip["ship_id"]:
         raise ChangeError("The stateroom must belong to the cruise's assigned ship.", 400)
-    if one(cursor, """
-        SELECT booking_id FROM rsy_booking WHERE trip_id = %s AND room_id = %s FOR UPDATE
-    """, (trip["trip_id"], room_id)):
-        raise ChangeError("This rate is locked while the stateroom is booked for this cruise.")
+    booking = one(cursor, """
+        SELECT confirmed_total_amount FROM rsy_booking WHERE trip_id = %s AND room_id = %s FOR UPDATE
+    """, (trip["trip_id"], room_id))
+    if booking:
+        if nightly_price is None or booking["confirmed_total_amount"] is None:
+            raise ChangeError("A rate with an active reservation cannot be deleted or changed without a confirmed price.")
+        before_departure = one(cursor, """
+            SELECT start_datetime > CURRENT_TIMESTAMP AS allowed FROM rsy_trip WHERE trip_id = %s
+        """, (trip["trip_id"],))["allowed"]
+        if not before_departure:
+            raise ChangeError("This sailing has already departed. Its booked rates are locked.")
 
     if nightly_price is None:
         return

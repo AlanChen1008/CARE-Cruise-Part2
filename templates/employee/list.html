@@ -4,7 +4,11 @@
 {% block content %}
     <div class="operations-heading">
         <h1>{{ resource.label }}</h1>
-        {% if resource.create %}<a class="btn btn-primary" href="{{ url_for('employee.edit', slug=slug) }}">Add {{ resource.singular }}</a>{% endif %}
+        {% if slug == 'bookings' %}
+            <a class="btn btn-primary" href="{{ url_for('employee.book_stateroom') }}">Add booking</a>
+        {% elif resource.create %}
+            <a class="btn btn-primary" href="{{ url_for('employee.edit', slug=slug) }}">Add {{ resource.singular }}</a>
+        {% endif %}
     </div>
     {% if resource.note %}<p class="text-secondary">{{ resource.note }}</p>{% endif %}
     <form class="operations-panel filter-panel" method="get">

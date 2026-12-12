@@ -7,6 +7,9 @@ from member3_common import ChangeError, MAX_MONEY, ZERO, one, rows, transaction
 
 
 PAYMENT_METHODS = ("Credit Card", "Debit Card", "Bank Transfer")
+# Provisional team rule. Use the DB clock for both eligibility and the ledger insert.
+PAYMENT_WINDOW = "t.end_datetime > CURRENT_TIMESTAMP"
+PAYMENT_CLOSED = "This sailing has ended. Online payments are closed."
 
 
 def booking_context(cursor, booking_id, user_id, lock=False):
@@ -47,44 +50,44 @@ def purchase_history(cursor, group_id, trip_id, lock=False):
     """ + (" LOCK IN SHARE MODE" if lock else ""), (group_id, trip_id))
 
 
-def group_account(cursor, group_id, trip_id, travelers=None, lock=False):
-    """Summarize recorded charges and payments without allocating legacy multi-room fares."""
+def group_account(cursor, group_id, trip_id, lock=False):
+    """Use the confirmed room charge and preserve readable legacy ledgers."""
     purchases = purchase_history(cursor, group_id, trip_id, lock)
+    suffix = " LOCK IN SHARE MODE" if lock else ""
     payment_history = rows(cursor, """
         SELECT payment_id, payment_date, payment_amount, payment_method
         FROM rsy_payment WHERE group_id = %s
         ORDER BY payment_date DESC, payment_id DESC
-    """ + (" LOCK IN SHARE MODE" if lock else ""), (group_id,))
-    rooms = rows(cursor, """
-        SELECT b.booking_id, b.trip_id, t.total_nights, r.nightly_price, s.ship_id AS room_ship_id, t.ship_id
+    """ + suffix, (group_id,))
+    rooms = rows(cursor, f"""
+        SELECT b.trip_id, b.confirmed_nightly_price, b.confirmed_total_nights,
+               b.confirmed_paying_passengers, b.confirmed_total_amount,
+               s.ship_id AS room_ship_id, t.ship_id, {PAYMENT_WINDOW} AS payment_open
         FROM rsy_booking b
         JOIN rsy_trip t ON t.trip_id = b.trip_id
         JOIN rsy_stateroom s ON s.room_id = b.room_id
-        LEFT JOIN rsy_trip_room_rate r ON r.trip_id = b.trip_id AND r.room_id = b.room_id
         WHERE b.group_id = %s
-    """ + (" LOCK IN SHARE MODE" if lock else ""), (group_id,))
-    if travelers is None:
-        travelers = data.group_passengers(cursor, group_id, lock=lock)
+    """ + suffix, (group_id,))
     package_total = sum((entry["total_amount"] for entry in purchases), ZERO)
     paid = sum((entry["payment_amount"] for entry in payment_history), ZERO)
 
     reason = None
     room_quote = None
+    payment_closed = None
     if not rooms:
         reason = "This group has no stateroom reservation on record."
     elif len(rooms) != 1:
-        reason = "This group has multiple staterooms. Contact CARE to review traveler allocation and the balance."
+        reason = "Manual Review Required. This group has multiple staterooms. Contact CARE to review the balance."
     else:
         room = rooms[0]
-        nightly = room["nightly_price"]
-        if room["trip_id"] != trip_id or room["room_ship_id"] != room["ship_id"] or (
-            nightly is None or nightly <= ZERO or room["total_nights"] < 1 or not travelers
-        ):
-            reason = "CARE needs to review the stateroom rate, sailing or travelers before calculating the balance."
+        if (room["trip_id"] != trip_id or room["room_ship_id"] != room["ship_id"]
+                or room["confirmed_total_amount"] is None):
+            reason = "Manual Review Required. The confirmed stateroom price is unavailable. Contact CARE."
         else:
-            room_quote = data.estimate(room, travelers) | {
-                "nightly_price": nightly, "total_nights": room["total_nights"],
-            }
+            room_quote = dict(total=room["confirmed_total_amount"], nightly_price=room["confirmed_nightly_price"],
+                              total_nights=room["confirmed_total_nights"], paying=room["confirmed_paying_passengers"])
+            if not room["payment_open"]:
+                payment_closed = PAYMENT_CLOSED
 
     room_total = room_quote["total"] if room_quote is not None else None
     total = room_total + package_total if room_total is not None else None
@@ -92,7 +95,7 @@ def group_account(cursor, group_id, trip_id, travelers=None, lock=False):
         room_quote=room_quote, room_total=room_total, package_total=package_total,
         total=total, paid=paid, remaining=max(ZERO, total - paid) if total is not None else None,
         credit=max(ZERO, paid - total) if total is not None else ZERO, reason=reason,
-        payments=payment_history,
+        payment_closed=payment_closed, payments=payment_history,
     )
 
 
@@ -154,16 +157,19 @@ def buy_package(cursor, booking_id, user_id, passenger_id, package_id, approved)
         raise ChangeError("The package price changed. Review the current price and confirm again.")
     cursor.execute("""
         INSERT INTO rsy_package_purchase (purchase_date, total_amount, package_id, passenger_id, trip_id)
-        VALUES (CURRENT_DATE, %s, %s, %s, %s)
+        SELECT CURRENT_DATE, %s, %s, %s, trip_id
+        FROM rsy_trip WHERE trip_id = %s AND start_datetime > CURRENT_TIMESTAMP
     """, (amount, package_id, passenger_id, booking["trip_id"]))
+    if cursor.rowcount != 1:
+        raise ChangeError("Package purchases close at departure.")
     return cursor.lastrowid
 
 
 def validate_payment(account, method, amount):
     if method not in PAYMENT_METHODS:
         raise ChangeError("Choose a listed simulated payment method.", 400)
-    if account["reason"]:
-        raise ChangeError(account["reason"])
+    if block := account["reason"] or account.get("payment_closed"):
+        raise ChangeError(block)
     if account["remaining"] <= ZERO:
         raise ChangeError("This travel group has no balance due.")
     if not ZERO < amount <= MAX_MONEY:
@@ -178,15 +184,18 @@ def payment_state(account):
 
 @transaction
 def record_payment(cursor, booking_id, user_id, method, amount, approved_state):
-    booking, travelers = booking_context(cursor, booking_id, user_id, lock=True)
-    account = group_account(cursor, booking["group_id"], booking["trip_id"], travelers, lock=True)
-    if account["reason"]:
-        raise ChangeError(account["reason"])
+    booking, _ = booking_context(cursor, booking_id, user_id, lock=True)
+    account = group_account(cursor, booking["group_id"], booking["trip_id"], lock=True)
+    if block := account["reason"] or account["payment_closed"]:
+        raise ChangeError(block)
     if payment_state(account) != approved_state:
         raise ChangeError("The balance changed or this payment was already recorded. Review the balance and start again.")
     validate_payment(account, method, amount)
-    cursor.execute("""
+    cursor.execute(f"""
         INSERT INTO rsy_payment (payment_date, payment_amount, payment_method, group_id)
-        VALUES (CURRENT_DATE, %s, %s, %s)
-    """, (amount, method, booking["group_id"]))
+        SELECT CURRENT_DATE, %s, %s, %s
+        FROM rsy_trip t WHERE t.trip_id = %s AND {PAYMENT_WINDOW}
+    """, (amount, method, booking["group_id"], booking["trip_id"]))
+    if cursor.rowcount != 1:
+        raise ChangeError(PAYMENT_CLOSED)
     return cursor.lastrowid

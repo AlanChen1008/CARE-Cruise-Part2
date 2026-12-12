@@ -1,107 +1,52 @@
-# Member 3 变更与集成说明
+# Member 3 最终集成说明
 
-## 开发基准
+## GitHub 基准和提交历史
 
-| 来源 | 核对结果 |
-| --- | --- |
-| 教授 Part II 要求 pp. 1–3 | 浏览器业务操作、不同角色、数据库、安全、事务和死锁处理。评分说明将图表列为 Extra Credit 示例。它要求业务 CRUD，具体实体范围由案例和数据库决定。 |
-| Part I 最终报告 pp. 7–17、39–54 | 核对案例、逻辑／关系模型、20 项设计假设、最终 13 条 CHECK 和 DDL。保留七种客舱分类、五种套餐和每团多笔付款。 |
-| database-security ZIP | 数据库脚本、`db.py`、`auth/security.py`、`transactions.py`、`procedures.py`、依赖及共同测试与 Customer Portal ZIP 一致。 |
-| customer-portal ZIP | `app.py` 注册 Customer Blueprint，认证将客户导向 `customer.dashboard`，`auth/__init__.py` 已采用正常文件名。选作本地应用和补丁基准。 |
-| Part I 独立 SQL | 创建表和样本数据与两个 ZIP 中的相应文件哈希一致。独立 CHECK SQL 与最终报告一致，两份 Part II ZIP 的初始化链尚未部署这 13 条约束。 |
-
-应用版本基于上传快照。Customer Portal ZIP 的 SHA-256 为 `bb68af31654f7cb04023d6ba733f8a1a75dd715e9e1bac534d856c11db2f2d8c`。Database Security ZIP 的 SHA-256 为 `bd5e4ff2ff4052f75bf34d761af4d42d533964ee796eb4283a99efafbf256bc7`。
-
-## 修改的公共文件
-
-| 文件 | 变更理由 |
-| --- | --- |
-| `app.py` | 注册 `employee_bp` 和 `extras_bp`。两者由既有全局 CSRF 机制处理。 |
-| `auth/routes.py` | 员工成功登录指向 `employee.dashboard`。移除旧员工占位路由，保持 `/employee/dashboard` 唯一路由。 |
-| `templates/customer/booking.html` | 将预订详情中的占位文字替换为 **Cruise packages** 和 **Payments and balance** 两个链接。**My bookings** 原有详情入口继续可用。 |
-
-已更新的分支如果与上传 ZIP 不同，先用 `git apply --check` 核对补丁；冲突时在当前公共文件合入这三项改动。两个 Blueprint、模板、静态资源、SQL、工具及测试可从 ZIP 的 `new-files/` 按相同路径合入。
-
-## 新增文件
-
-| 文件 | 用途 |
-| --- | --- |
-| `employee/__init__.py` | 员工 Python 包。 |
-| `employee/routes.py` | EMPLOYEE 权限、导航、管理路由、确认页和错误提示。 |
-| `employee/catalog.py` | 员工管理模块、字段、搜索、筛选和排序的固定白名单。 |
-| `employee/services.py` | 带绑定参数的查询、分页、记录详情及关联记录。 |
-| `employee/mutations.py` | 员工输入验证、事务 CRUD、停靠和价格规则。 |
-| `employee/analytics.py` | Dashboard 统计、近期记录和图表 SQL。 |
-| `customer_extras/__init__.py` | 客户预订附加服务包。 |
-| `customer_extras/routes.py` | CUSTOMER 权限、金额预览、签名确认和历史页面。 |
-| `customer_extras/services.py` | 账务查询、共享报价调用、交易锁和实际写入。 |
-| `member3_common.py` | 精确金额验证、绑定查询辅助、错误信息和死锁重试。 |
-| `templates/employee/base.html` | 员工布局、导航、会话退出及提示。 |
-| `templates/employee/_components.html` | 可复用记录表格、金额、链接和 CSRF 字段。 |
-| `templates/employee/dashboard.html` | 指标、图表、可展开的 SQL 数据表和近期业务。 |
-| `templates/employee/list.html` | 搜索、筛选、排序、分页和空记录。 |
-| `templates/employee/detail.html` | 指定记录、关联资料和财务余额。 |
-| `templates/employee/form.html` | 新增和编辑表单，以及逐字段错误。 |
-| `templates/employee/confirm.html` | 删除和预订取消确认。 |
-| `templates/employee/error.html` | 员工操作的友好报错。 |
-| `templates/customer_extras/_shared.html` | 客户金额、返回链接和 CSRF 字段。 |
-| `templates/customer_extras/packages.html` | 套餐目录、确认购买及历史。 |
-| `templates/customer_extras/payment.html` | 账单、付款方式、分次金额及历史。 |
-| `templates/customer_extras/review_payment.html` | 付款金额、付款后余额、签名确认。 |
-| `static/employee/portal.css` | 与现有 Bootstrap 5.3.3 配套的响应式员工界面。 |
-| `static/employee/dashboard.js` | Chart.js 配置及从安全 JSON 读取图表数据。 |
-| `static/employee/vendor/chartjs/chart.umd.min.js` | 随包提供 Chart.js 4.5.1 的官方 UMD 构建。 |
-| `static/employee/vendor/chartjs/LICENSE.md` | Chart.js MIT 许可证。 |
-| `database/migrations/member3_auto_ids.sql` | 员工新增记录所需七个 AUTO_INCREMENT。 |
-| `database/migrations/member3_local_part1_checks.sql` | 干净开发／测试库的样本修正和 Part I 约束。 |
-| `database/migrations/member3_package_uniqueness_proposal.sql` | 请 Member 2 审核的购买唯一键建议，含重复数据核对 SQL。 |
-| `scripts/prepare_member3_mysql.py` | 为上传版本生成保持外键的初始化 SQL。 |
-| `scripts/create_member3_employee.py` | 用同样的密码散列方法建立本地 Employee。 |
-| `tests/test_member3.py` | 单元与 MySQL / Flask 集成测试。 |
-| `docs/MEMBER3_README.md` | macOS 运行、复测和 GitHub 操作。 |
-| `docs/MEMBER3_INTEGRATION_NOTES.md` | 本清单、路由、公共依赖和风险边界。 |
-| `docs/MEMBER3_TEST_REPORT.md` | 实测结果与教授要求对照。 |
-
-## 路由
-
-所有表单变更用 POST，GET 用于读取或打开确认页。
-
-| Blueprint endpoint | 方法 | URL |
+| 远端分支 | 检查时的提交 | 在本分支中的用途 |
 | --- | --- | --- |
-| `employee.index` | GET | `/employee/` |
-| `employee.dashboard` | GET | `/employee/dashboard` |
-| `employee.records` | GET | `/employee/<slug>` |
-| `employee.detail` | GET | `/employee/<slug>/<id>` |
-| `employee.edit` | GET, POST | `/employee/<slug>/new` 或 `/employee/<slug>/<id>/edit` |
-| `employee.delete` | GET, POST | `/employee/<slug>/<id>/delete` |
-| `employee.edit_child` | GET, POST | `/employee/trips/<trip_id>/<stops-or-rates>/new` 或 `…/<id>/edit` |
-| `employee.delete_child` | GET, POST | `/employee/trips/<trip_id>/<stops-or-rates>/<id>/delete` |
-| `employee.cancel_booking` | GET, POST | `/employee/bookings/<id>/cancel` |
-| `customer_extras.packages` | GET, POST | `/customer/bookings/<id>/packages` |
-| `customer_extras.payment` | GET, POST | `/customer/bookings/<id>/payment` |
-| `customer_extras.review_payment` | POST | `/customer/bookings/<id>/payment/review` |
+| `employee` | `cd8a019291c4a5032a12527c87f5b67a64e09b5a` | 工作分支和 PR 基准 |
+| `database-security` | `7189b53c48804a3856b1afbfe175e082eb13f150` | 按原 Git 历史合入订舱快照、存储过程及测试 |
+| `customer-portal` | `c19cd2fa5d9e1784d3dd949bdaa3cf006f3c66f2` | 已是 `employee` 的祖先，仍使用旧四参数接口 |
+| `main` | `151111639dc8973dbda5f81790327cffa0bf1d49` | 小组最终整合目标 |
 
-员工模块的 `slug` 包括 `ships`、`ports`、`trips`、`staterooms`、`room-types`、`restaurants`、`activities`、`passengers`、`travel-groups`、`bookings`、`packages`、`purchases`、`payments`。
+唯一 Git 合并冲突为 `scripts/prepare_member3_mysql.py` 的两个新增版本。合并后的脚本保留外键前设置自增、用新库名保护已有库，以及 **13 条 CHECK → 快照 Migration → 4 个 Stored Procedures** 的顺序。
 
-## 公共依赖和业务决定
+## 账务和并发
 
-- 沿用 `db.get_db_connection`、`auth.security.role_required`、共享 Session 和 Flask-WTF。Customer 预订仍由 Member 1 调用 Member 2 的 `create_booking(group_id, trip_id, room_id, user_id)`。
-- 账务复用 `customer.data.estimate`、`group_passengers`、`owned_group` 和 `owned_booking`。5 岁起计客舱费，当前自助预订由 Member 1 将所有人计入容量。Part I 使用启航时年龄，当前表只存 `age`，按登记的启航年龄使用。
-- 保留案例固定的五种套餐。员工可调价，历史总额来自已写入的 `total_amount`。套餐资格遵从数据库设置且至少 5 岁，Unlimited Bar 至少 21 岁并按夜计费。整趟销售在启航时截止。同一乘客、航次、套餐组合只能购买一次。
-- Part I 允许一个团多间客舱，但当前数据未记录乘客分配到哪间房。历史多房团可显示已有账务及套餐，客舱合计和线上付款需人工核对。单房团支持多笔付款，以及显示旧付款造成的贷方余额。
-- 单房报价以当前费率及航次晚数计算。Member 3 员工端锁定已预订费率、影响报价的启航及到达时间和已预订客舱类型。旅客年龄在预订或有财务记录时锁定。客舱号和联系信息可按权限维护。同航次同类型客舱的价格按 Forward、Aft、Port、Starboard 非递减，定价后先移除未预订费率才可调整客舱分类。不同客舱类型独立定价。
-- 套餐购买与付款取得 Customer Portal 同一按旅行团的命名锁，再锁活跃账号、所属组、乘客并对预订做当前读。读取账务及插入在同一事务内。取消也走原有按组锁、FK 父行锁、账务检查和删除事务。员工只可取消归属明确、未启航且符合原规则的单房预订。
-- 付款可选择分次金额或当前余额。确认页将用户、预订、方式、金额及账务状态绑定在时效签名中。服务端从活动预订重算可付余额，对照签名状态再提交。成功后相同确认失效，用户可为新余额重新发起付款。
-- 图表是**已记录付款**，含样本账簿内已存在的日期。金额直接按 `rsy_payment.payment_amount` 求和，每行一次。月度覆盖账簿最近有记录的 12 个月，套餐图按购买件数，方式图按交易笔数。三张图均可展开对应数字表。
+- 两个门户共用 `transactions.create_booking`。顾客传入已确认的 `expected_total_amount`，事务持锁重算并核对。若返回 `PRICE_CHANGED`，旧请求回滚，界面重新读取价格供再次确认。
+- 员工使用原会话中的实际员工 ID，并由共享事务锁定、验证活跃 `EMPLOYEE`。员工选择已有活跃客户拥有的旅行团。顾客路径继续要求旅行团归于当前登录的顾客。权限由会话、数据库账号和服务端提供的操作角色确定。
+- 新预订保存单价、晚数、计费人数、总金额。客户 Booking Details、My Bookings、员工与客户账单均读取已保存的确认金额。已购买套餐和已付金额继续从各自账簿读取。Dashboard 收入统计保持已入账付款口径，六条 Business Analysis SQL 保持原业务定义。
+- 历史 NULL 快照和多房旅行团在余额处显示 **Manual Review Required**，仍展示已支付、已购包及历史记录。完整快照金额 `0.00` 是合法的零元，和 NULL 区分。
+- 员工可修改有确认快照的未来航次费率。活跃预订的费率删除、未确认历史价的已订客舱费率及已启航的已订费率继续受限。调价只写入费率表。
+- 旅行团命名锁、数据库行锁、付款确认状态签名、重复检查与回滚机制继续协调订舱、旅客修改、购包、付款和取消。新增预订、购包、付款及取消的写 SQL 也检查 MySQL 时钟。
 
-## 组员交接
+## 时间规则及团队待定项
 
-| 对接 | 需核对 |
+| 场景 | 本分支规则 |
 | --- | --- |
-| Member 1 · Sheng Tao | 保留 Booking Details 的两个链接及 `customer.data.estimate`、命名锁和现有取消规则。若自助规则调整容量或多房分配，需要同步账单口径。 |
-| Member 2 · Yueyang Yang | 两个 ZIP 的 `schema_update.sql` 在 MySQL 8.4 为被引用主键增加 AUTO_INCREMENT 时出现 1833。干净库初始化脚本在声明原 FK 前设置六个既有和七个新增自动编号主键。存量库请由 Member 2 确认升级方案，核对七个员工主键和最终恢复的 CHECK，继续保留 FK。 |
-| Member 2 · Yueyang Yang | 评估 SQL 购买唯一键。应用的同组命名锁和重复检查覆盖现有网页。若添加外部数据写入，先核对历史重复购买再考虑执行建议 SQL。 |
-| Members 1 & 2 | 共享 `create_booking` 接口当前不持久化已确认费率，也不接收 expected quote 或容量。预订确认检查和独立连接提交之间仍有窗口。采用任何新的费率、容量或取消政策时，在共享预订事务上统一校验并考虑持久化报价。 |
-| 小组账务规则 | 确认历史多房旅客分配、已付款预订退款和存量价锁策略。已付款／购包预订在当前门户保留记录并显示取消限制。 |
+| 顾客或员工新增订舱 | 启航前，并使用共享事务 |
+| 顾客自助取消、原员工取消流程、套餐购买 | 启航前，原有付款或套餐的取消限制继续适用 |
+| 新增模拟付款 | **暂定**航次结束前。集中在 `customer_extras/services.py` 的 `PAYMENT_WINDOW` |
+| 预订、套餐和付款的历史查询 | 全时段允许，沿用角色及所有权校验 |
 
-上传的样本需将 `Port Side` 规范为 `PORT`，将全天营业的 `00:00–24:00` 规范为 `00:00–00:00` 才能启用最终 CHECK。独立初始化器只对新开发／测试库做这两项处理，上传的组员 SQL 保持原样。
+Part I 允许多房旅行团。当前自助和员工辅助新增均沿用共享事务的一团一房限制，存量多房团单独人工核算。旧订单成交金额、已付款订单的取消或退款规则由团队确认。可选的套餐购买唯一键保持独立，采用该键需要先核对历史重复购买。
+
+## 跨模块修改及文件职责
+
+| 文件 | 内容 |
+| --- | --- |
+| `transactions.py` | 合入价格快照事务，增加经授权的 EMPLOYEE 调用及写入时的启航校验 |
+| `customer/routes.py`、`customer/data.py` | 临时跨模块适配订舱报价重确认、可预订航次、存量详情及取消时间 |
+| `templates/customer/booking.html`、`templates/customer/bookings.html` | 临时跨模块显示已确认快照与 LEGACY 提示 |
+| `customer_extras/services.py`、`customer_extras/routes.py`、`templates/customer_extras/payment.html` | 结算使用快照、NULL 和多房人工核实、按截止时间校验 |
+| `employee/routes.py`、`employee/services.py`、`employee/mutations.py`、`templates/employee/{list,detail,new_booking}.html` | 工作人员新增预订、确认报价及员工费率和账单规则 |
+| `database/migrations/booking_price_snapshot.sql`、`database/stored_procedures.sql` | Member 2 的价格字段及存储过程改动 |
+| `scripts/prepare_member3_mysql.py`、`scripts/upgrade_member3_mysql.py` | 干净建库与已有 Part II 库的分别部署 |
+| `test_booking.py`、`test_concurrency.py`、`test_price_snapshot.py`、`test_retry.py`、`tests/test_member3.py` | Member 2 回归、共享写入校验、真实价格竞争和角色测试 |
+| `docs/MEMBER3_*.md` | 运行、交接、测试与评分核对 |
+
+Member 1 审核四处顾客文件的临时适配，并负责首页和确认页原有的两处 `pending integration` 文案。Member 2 审核员工事务入口与存量库结构，尤其是没有 14 列自增和 13 条 CHECK 的部署。团队确认支付截止政策后再切换共享环境。 [运行说明](MEMBER3_README.md)
+
+## 教授要求
+
+Part II 要求用浏览器完成有角色区分的操作，并验证数据库完整性、注入防护与并发处理。项目继续使用 Flask、MySQL、参数绑定、Jinja 转义和原有 Flask-WTF CSRF。三张 Chart.js 图仍使用 SQL 真实结果，可用于额外加分展示。最终小组报告和 Demo 仍需按教授要求准备。

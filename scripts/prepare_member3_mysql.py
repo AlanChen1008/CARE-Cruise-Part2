@@ -1,4 +1,4 @@
-"""Emit the supplied schema and fixtures in a MySQL-compatible order for a fresh database."""
+"""Generate the CARE schema and fixtures for a new MySQL database."""
 
 import argparse
 from pathlib import Path
@@ -6,15 +6,26 @@ import re
 import sys
 
 
-ROOT = Path(__file__).resolve().parents[1]
-DATABASE = ROOT / "database"
-AUTO_ALTERS = re.compile(r"^ALTER TABLE rsy_\w+\s+MODIFY COLUMN \w+ INT NOT NULL AUTO_INCREMENT;", re.MULTILINE)
-FIRST_FOREIGN_KEY = re.compile(r"^ALTER TABLE rsy_activity\s+ADD CONSTRAINT rsy_activity_ship_fk FOREIGN KEY", re.MULTILINE)
+DATABASE = Path(__file__).resolve().parents[1] / "database"
+AUTO_ALTERS = re.compile(
+    r"^ALTER TABLE rsy_\w+\s+MODIFY COLUMN \w+ INT NOT NULL AUTO_INCREMENT;",
+    re.MULTILINE,
+)
+FIRST_FOREIGN_KEY = re.compile(
+    r"^ALTER TABLE rsy_activity\s+ADD CONSTRAINT rsy_activity_ship_fk FOREIGN KEY",
+    re.MULTILINE,
+)
 SCHEMA_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}")
 
 
 def read(name):
     return (DATABASE / name).read_text(encoding="utf-8")
+
+
+def target_schema(sql, database_name):
+    if not SCHEMA_NAME.fullmatch(database_name):
+        raise ValueError("Use 1–64 letters, digits or underscores, starting with a letter.")
+    return sql.replace("USE RSY_CARE;", f"USE `{database_name}`;").replace("'RSY_CARE'", f"'{database_name}'")
 
 
 def bootstrap_sql(database_name):
@@ -25,8 +36,7 @@ def bootstrap_sql(database_name):
     if len(numbering) != 6 or not first_link:
         raise ValueError("The supplied schema changed. Review the initialization order against the current team files.")
 
-    # MySQL cannot add AUTO_INCREMENT once another table references the key.
-    # Create all keys before the original FOREIGN KEY statements are applied.
+    # MySQL rejects changes to AUTO_INCREMENT on keys already referenced by a foreign key.
     early_numbering = "\n".join(numbering + [read("migrations/member3_auto_ids.sql")])
     base = base[:first_link.start()] + early_numbering + "\n" + base[first_link.start():]
     scripts = (
@@ -34,21 +44,19 @@ def bootstrap_sql(database_name):
         read("RSY_CARE_PartC_Sample_Data.sql"),
         AUTO_ALTERS.sub("", extension),
         read("part2_sample_data.sql"),
-        read("stored_procedures.sql"),
         read("migrations/member3_local_part1_checks.sql"),
+        read("migrations/booking_price_snapshot.sql"),
+        read("stored_procedures.sql"),
     )
-    sql = "\n\n".join(scripts)
-    sql = sql.replace("CREATE DATABASE IF NOT EXISTS RSY_CARE;", f"CREATE DATABASE `{database_name}`;")
-    sql = sql.replace("USE RSY_CARE;", f"USE `{database_name}`;")
-    return sql.replace("'RSY_CARE'", f"'{database_name}'")
+    sql = target_schema("\n\n".join(scripts), database_name)
+    # A pre-existing schema must stop the import before any application tables are touched.
+    return sql.replace("CREATE DATABASE IF NOT EXISTS RSY_CARE;", f"CREATE DATABASE `{database_name}`;")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--database", default="RSY_CARE_M3_DEV", help="a fresh schema name")
     args = parser.parse_args()
-    if not SCHEMA_NAME.fullmatch(args.database):
-        parser.error("Use a schema name of 1–64 letters, digits or underscores, starting with a letter.")
     try:
         sql = bootstrap_sql(args.database)
     except (OSError, ValueError) as error:

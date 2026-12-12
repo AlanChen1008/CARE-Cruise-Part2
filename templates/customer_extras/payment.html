@@ -10,7 +10,7 @@
                 <h2 class="h5">Booking balance</h2>
                 <dl class="row mb-0">
                     <dt class="col-7">Stateroom charges</dt><dd class="col-5 text-end">{{ currency(account.room_total) }}</dd>
-                    {% if account.room_quote %}
+                    {% if account.room_quote and account.room_quote.nightly_price is not none and account.room_quote.total_nights is not none and account.room_quote.paying is not none %}
                         <dd class="col-12 text-body-secondary small">
                             {{ currency(account.room_quote.nightly_price) }} × {{ account.room_quote.total_nights }} nights × {{ account.room_quote.paying }} paying {{ 'traveler' if account.room_quote.paying == 1 else 'travelers' }}
                         </dd>
@@ -29,7 +29,9 @@
         <section class="col-lg-5">
             <div class="portal-panel h-100">
                 <h2 class="h5">Simulated payment</h2>
-                {% if account.remaining %}
+                {% if account.payment_closed %}
+                    <p class="mb-0">{{ account.payment_closed }}</p>
+                {% elif account.remaining %}
                     <p class="text-body-secondary">Choose a test method. This records a payment for the demo.</p>
                     <form method="post" action="{{ url_for('customer_extras.review_payment', booking_id=booking.booking_id) }}">
                         {{ csrf() }}

@@ -1,4 +1,5 @@
 {% extends 'customer/base.html' %}
+{% from 'customer_extras/_shared.html' import currency %}
 {% block title %}Booking #{{ booking.booking_id }}{% endblock %}
 {% block content %}
     <a class="back-link" href="{{ url_for('customer.bookings') }}">← My bookings</a>
@@ -12,6 +13,8 @@
                     <dd class="col-sm-8">{{ booking.start_datetime.strftime('%b %d, %Y') }} – {{ booking.end_datetime.strftime('%b %d, %Y') }}</dd>
                     <dt class="col-sm-4">Ship and stateroom</dt>
                     <dd class="col-sm-8">{{ booking.ship_name }} · {{ booking.room_type }} {{ booking.room_number }}</dd>
+                    <dt class="col-sm-4">Confirmed stateroom charge</dt>
+                    <dd class="col-sm-8">{{ 'Manual Review Required' if booking.price_status == 'LEGACY' else currency(booking.confirmed_total_amount) }}</dd>
                     <dt class="col-sm-4">Reserved on</dt>
                     <dd class="col-sm-8">{{ booking.booking_date.strftime('%b %d, %Y') }}</dd>
                     <dt class="col-sm-4">Group {{ booking.group_number }}</dt>
