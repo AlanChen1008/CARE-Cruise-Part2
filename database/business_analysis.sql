@@ -147,65 +147,57 @@ ORDER BY Group_ID;
 -- =====================================================
 -- Q5: Common Table Expression (WITH Clause)
 -- Business Purpose:
--- Calculate total collected payments, payment counts,
--- and average payment amounts for each cruise trip
--- to support financial planning and revenue monitoring.
+-- Compare collected payment revenue and transaction counts
+-- by sailing, including trips with no payments.
 -- =====================================================
 
-WITH Trip_Payments AS (
+WITH Trip_Revenue AS (
     SELECT
-        g.trip_id,
+        tg.trip_id,
         COUNT(p.payment_id) AS payment_count,
-        SUM(p.payment_amount) AS total_revenue,
-        AVG(p.payment_amount) AS average_payment
-    FROM rsy_payment p
-    JOIN rsy_travel_group g
-        ON p.group_id = g.group_id
-    GROUP BY g.trip_id
+        SUM(p.payment_amount) AS total_revenue
+    FROM rsy_travel_group AS tg
+    JOIN rsy_payment AS p
+        ON tg.group_id = p.group_id
+    GROUP BY tg.trip_id
 )
-
 SELECT
     t.trip_id AS Trip_ID,
     t.trip_name AS Trip_Name,
-    COALESCE(tp.payment_count, 0)
-        AS Total_Payments,
-    ROUND(COALESCE(tp.total_revenue, 0), 2)
-        AS Total_Revenue,
-    ROUND(COALESCE(tp.average_payment, 0), 2)
-        AS Average_Payment
-FROM rsy_trip t
-LEFT JOIN Trip_Payments tp
-    ON t.trip_id = tp.trip_id
-ORDER BY Total_Revenue DESC, Trip_ID;
+    COALESCE(tr.payment_count, 0) AS Total_Payments,
+    ROUND(COALESCE(tr.total_revenue, 0), 2)
+        AS Total_Revenue_USD
+FROM rsy_trip AS t
+LEFT JOIN Trip_Revenue AS tr
+    ON t.trip_id = tr.trip_id
+ORDER BY Total_Revenue_USD DESC, Trip_ID;
 
 
 -- =====================================================
 -- Q6: TOP-N Query
 -- Business Purpose:
--- Identify the five cruise trips with the highest
--- collected payment revenue to evaluate financial
--- performance and support business decision-making.
+-- Rank the five highest booking rates among priced rooms
+-- on each sailing's ship. This is not live availability.
 -- =====================================================
 
 SELECT
     t.trip_id AS Trip_ID,
     t.trip_name AS Trip_Name,
-    sh.ship_name AS Ship_Name,
-    COUNT(p.payment_id) AS Payment_Count,
-    ROUND(SUM(p.payment_amount), 2)
-        AS Total_Revenue
-FROM rsy_payment p
-JOIN rsy_travel_group g
-    ON p.group_id = g.group_id
-JOIN rsy_trip t
-    ON g.trip_id = t.trip_id
-JOIN rsy_ship sh
-    ON t.ship_id = sh.ship_id
-GROUP BY
-    t.trip_id,
-    t.trip_name,
-    sh.ship_name
-ORDER BY Total_Revenue DESC, Trip_ID
+    COUNT(DISTINCT r.room_id) AS Total_Rooms,
+    COUNT(DISTINCT b.room_id) AS Booked_Rooms,
+    ROUND(
+        COUNT(DISTINCT b.room_id) * 100.0 /
+        NULLIF(COUNT(DISTINCT r.room_id), 0), 2
+    ) AS Booking_Rate_Percent
+FROM rsy_trip AS t
+JOIN rsy_trip_room_rate AS r
+    ON t.trip_id = r.trip_id AND r.nightly_price > 0
+JOIN rsy_stateroom AS s
+    ON s.room_id = r.room_id AND s.ship_id = t.ship_id
+LEFT JOIN rsy_booking AS b
+    ON r.trip_id = b.trip_id AND r.room_id = b.room_id
+GROUP BY t.trip_id, t.trip_name
+ORDER BY Booking_Rate_Percent DESC, Booked_Rooms DESC, Trip_ID
 LIMIT 5;
 
 
