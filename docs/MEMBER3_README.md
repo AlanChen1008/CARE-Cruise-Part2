@@ -2,7 +2,7 @@
 
 Ruobing Chen (rc6079) · CS-GY 6083, Section B · Fall 2026
 
-`member3-final-integration` 从 `employee` 出发，合入 Member 2 的 `database-security` 历史。以下演示和复测使用该分支。
+团队整合版本使用 `final-integration`，包含 Member 3 的 `member3-final-integration` 及后续数据库修复。
 
 ## 1. macOS 环境
 
@@ -10,7 +10,8 @@ Ruobing Chen (rc6079) · CS-GY 6083, Section B · Fall 2026
 
 ```bash
 git fetch origin
-git switch member3-final-integration
+git switch final-integration
+git merge --ff-only origin/final-integration
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
@@ -86,6 +87,11 @@ python test_price_snapshot.py
 python test_retry.py
 ```
 
-Customer Portal 原有回归套件的连接条件见 `tests/test_customer_portal.py` 和 `docs/customer_portal.md`。本轮用单独的 `care_customer_dev`、本地端口 33367、`care_portal` 应用账号及写有实际 MySQL 数据目录的 `instance/care-db-path` 复测。
+客户测试也使用独立的 `_M3_TEST` 库。先确认测试账号仅有测试库权限，且端口、账号和密码均指向该本机实例。将该实例 `SELECT @@datadir;` 返回的实际路径单独写入 `instance/care-db-path`。在同一终端中运行以下命令，端口和凭证从环境或本地 `.env` 读取。
+
+```bash
+DB_HOST=127.0.0.1 DB_NAME=RSY_CARE_FINAL_M3_TEST CARE_RUN_CUSTOMER_TESTS=1 \
+  python -m unittest discover -s tests -p test_customer_portal.py -v
+```
 
 完整结果和队友验收事项见两份文档。 [实测报告](MEMBER3_TEST_REPORT.md) · [集成说明](MEMBER3_INTEGRATION_NOTES.md)

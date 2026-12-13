@@ -200,11 +200,12 @@ evidence includes `mysql84-schema.log`, `test_customer_portal-mysql84.log`,
 
 ## Team decisions
 
-1. **Member 2 and Member 3** should resolve or document the MySQL upgrade
-   preflight's case-sensitive name comparison. On the Windows test instance
-   with `lower_case_table_names=1`, an uppercase spelling of the test schema
-   was rejected and its stored lowercase name passed read-only preflight.
-   The team should check the actual shared baseline before an upgrade.
+1. **Upgrade preflight** now follows MySQL's `lower_case_table_names`
+   setting (commit `fd48267`). On Windows MySQL 8.4.13 with mode 1, a
+   mixed-case schema name passed preflight. Running the upgrade twice
+   preserved the original data across all 16 tables and left the 30
+   historical fares NULL. Verify the actual shared baseline on a backup
+   before upgrading it.
 2. **The team** should confirm the end-of-sailing payment cutoff, capacity
    assumption, treatment of legacy multi-room balances and any assisted
    cancellation or refund policy.
